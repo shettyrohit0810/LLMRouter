@@ -24,7 +24,6 @@ from typing import List, Union
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
-from transformers import AutoTokenizer
 
 
 # ============================================================================
@@ -139,6 +138,13 @@ def get_tokenizer():
     """
     global _tokenizer_singleton
     if _tokenizer_singleton is None:
+        # Deferred import (was module-level): transformers is heavy, and
+        # automix is unconditionally imported by llmrouter/models/__init__.py
+        # for every CLI invocation. Importing it here instead means routers
+        # other than automix (and commands like `llmrouter list-routers`)
+        # don't pay this cost. See docs/architecture/performance_baseline.md.
+        from transformers import AutoTokenizer
+
         _tokenizer_singleton = AutoTokenizer.from_pretrained("meta-llama/Llama-3.2-1b")
     return _tokenizer_singleton
 

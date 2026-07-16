@@ -75,4 +75,47 @@ conditions.
 - Investigate lazy-loading router classes for `list-routers` specifically (see "Observations"
   above) — likely the single highest-leverage performance fix identified in this baseline, since
   `list-routers` is a common, cheap-seeming operation that currently pays the same import cost as
-  actually using a heavy router.
+  actually using a heavy router. **Addressed in Phase 2, see below** — though via a different,
+  more precise mechanism than "lazy-load router classes."
+
+## Phase 2 Update: `list-routers` Performance Fix
+
+**Corrected diagnosis**: `python -X importtime` profiling (Phase 2 Milestone 5) found the dominant
+cost was **not** router-class loading itself, but three specific module-level imports of heavy
+third-party packages (`transformers`, `litellm`) that run regardless of which router is requested,
+pulled in transitively through `MetaRouter` → `DataLoader` → `llmrouter.utils`:
+
+- `llmrouter/utils/embeddings.py` imported `transformers.{AutoModel,AutoTokenizer}` at module
+  level, even though they're only used inside `_init_model()`, called lazily on first actual
+  embedding computation.
+- `llmrouter/utils/api_calling.py` imported `litellm.completion` and
+  `transformers.GPT2TokenizerFast` at module level (behind `try/except ImportError` guards that
+  handle a *missing* dependency, but don't defer the cost of a *present* one), even though both
+  are only used inside `call_api()`/`_count_tokens()` respectively.
+- `llmrouter/models/automix/data_pipeline.py` (unconditionally imported by
+  `llmrouter/models/__init__.py` for every CLI invocation, not just when `automix` is used)
+  imported `transformers.AutoTokenizer` at module level, used only inside `get_tokenizer()`.
+
+**Fix**: moved each import from module level into the specific function that uses it (a
+standard, low-risk "lazy import" technique — Python caches the import so the cost is paid once,
+on first actual use, rather than for every CLI invocation regardless of need). No function
+signatures, return values, or error-handling behavior changed.
+
+**Before/after** (same measurement method as the original baseline — median of 3 runs):
+
+| Operation | Phase 1 baseline | Phase 2 (after fix) | Change |
+|---|---|---|---|
+| `llmrouter --help` | 0.04s | 0.04s | unchanged (expected — this path never touched the fixed imports) |
+| `llmrouter list-routers` | 6.44s | **4.71s** | **~27% faster** |
+
+Regression-guarded by `tests/unit/test_list_routers_performance.py` (generous 15s bound, meant to
+catch a reintroduced module-level heavy import, not enforce a strict SLA).
+
+**Remaining cost** (re-profiled after the fix, `python -X importtime`): `torch` itself (~0.6s,
+unavoidable — every router needs it), `sklearn` (~0.5s, needed by the classical-ML routers), and
+`automix`'s own router/model classes (~1.3s, since `automix` — unlike the `try/except`-guarded
+optional routers — is unconditionally imported by `llmrouter/models/__init__.py`; making it
+optional-guarded too would be a further improvement but changes which routers are unconditionally
+available vs. gracefully degraded, a larger-scope change than this milestone's "defer an import
+inside an already-existing lazy-init function" fix, so it's noted here as a candidate for a future
+phase rather than done now).

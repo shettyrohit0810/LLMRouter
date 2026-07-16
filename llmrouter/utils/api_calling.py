@@ -10,16 +10,6 @@ import json
 import time
 from typing import Dict, List, Union, Optional, Any
 
-try:
-    from litellm import completion
-except ImportError:  # pragma: no cover
-    completion = None
-
-try:
-    from transformers import GPT2TokenizerFast
-except ImportError:
-    GPT2TokenizerFast = None
-
 # Global counter for round-robin API key selection
 # Key: (api_endpoint, api_name) -> counter value
 _api_key_counters: Dict[tuple, int] = {}
@@ -32,7 +22,16 @@ def _count_tokens(text: Optional[str]) -> int:
         return 0
 
     global _gpt2_tokenizer
-    if GPT2TokenizerFast is None:
+
+    # Deferred import (was module-level): transformers is heavy and this
+    # fallback counter only runs when an API response doesn't report its
+    # own token usage. Importing it here instead of at module load time
+    # means routers/commands that never call the LLM API (e.g.
+    # `llmrouter list-routers`, --route-only inference) don't pay its
+    # import cost. Same ImportError fallback behavior as before.
+    try:
+        from transformers import GPT2TokenizerFast
+    except ImportError:  # pragma: no cover
         return len(text.split())
 
     if _gpt2_tokenizer is None:
@@ -308,7 +307,15 @@ def call_api(
         >>> requests = [request1, request2, request3]
         >>> results = call_api(requests)
     """
-    if completion is None:
+    # Deferred import (was module-level): litellm is heavy and only needed
+    # when an actual API call is made. Importing it here instead of at
+    # module load time means commands that never call an LLM API (e.g.
+    # `llmrouter list-routers`, --route-only inference) don't pay its
+    # import cost. Same ImportError-on-missing-dependency behavior as
+    # before.
+    try:
+        from litellm import completion
+    except ImportError:
         raise ImportError(
             "Missing optional dependency `litellm` required for API calls. "
             "Install it with: `pip install litellm`."

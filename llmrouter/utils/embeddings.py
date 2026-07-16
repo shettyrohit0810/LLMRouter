@@ -4,7 +4,6 @@ Embedding utilities for LLMRouter scripts (Longformer version)
 
 import os
 import torch
-from transformers import AutoModel, AutoTokenizer
 
 
 # Model config
@@ -45,6 +44,13 @@ def _init_model():
     global _tokenizer, _model
     if _tokenizer is not None and _model is not None:
         return
+
+    # Deferred import: transformers is a heavy dependency (pulls in most of
+    # its auto-model machinery); importing it here instead of at module
+    # level means routers that never compute a Longformer embedding (e.g.
+    # elorouter, smallest_llm, or just `llmrouter list-routers`) don't pay
+    # its import cost. See docs/architecture/performance_baseline.md.
+    from transformers import AutoModel, AutoTokenizer
 
     device = _get_device()
     _tokenizer = AutoTokenizer.from_pretrained(_MODEL_NAME)
