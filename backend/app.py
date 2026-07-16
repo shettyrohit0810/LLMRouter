@@ -7,7 +7,7 @@ Hosts two API surfaces under one deployable:
 openclaw_router is mounted as a sub-application, not reimplemented -- zero lines
 of openclaw_router/*.py change because of this backend's existence.
 """
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
 from backend.config import BackendConfig
 from backend.api.health.routes import router as health_router
@@ -26,6 +26,11 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     # order they were added, so /health here wins over openclaw_router's own
     # /health once mounted below at the same exact path.
     app.include_router(health_router)
+
+    # Versioned management API. Empty until Milestone 4 populates it -- included
+    # here so the prefix and OpenAPI grouping exist from this milestone onward.
+    api_v1 = APIRouter(prefix="/api/v1")
+    app.include_router(api_v1)
 
     # Mount the existing, unmodified OpenClaw Router app at root. Its own routes
     # (/v1/models, /v1/chat/completions, /v1/chat/ws, its own /health) remain
