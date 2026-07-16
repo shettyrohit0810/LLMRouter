@@ -11,11 +11,13 @@ from fastapi import APIRouter, FastAPI
 
 from backend.config import BackendConfig
 from backend.api.health.routes import router as health_router
+from backend.api.middleware.logging_context import configure_logging
 from backend.api.routers.management import router as management_router
 
 
 def create_app(config: BackendConfig | None = None) -> FastAPI:
     config = config or BackendConfig.from_env()
+    configure_logging(config.log_level)
 
     app = FastAPI(
         title="LLMRouter Backend",
