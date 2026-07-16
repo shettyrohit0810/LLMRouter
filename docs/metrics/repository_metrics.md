@@ -5,7 +5,7 @@ structural change to keep this file current.
 
 ## Totals
 
-- Total source files (.md, .py, .sh, .toml, .yaml, .yml): **273**
+- Total source files (.md, .py, .sh, .toml, .yaml, .yml): **288**
 - Python files: **177**
 - Lines of code (Python): **35261**
 - Classes: **127**
