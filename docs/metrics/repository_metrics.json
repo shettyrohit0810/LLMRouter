@@ -1,7 +1,7 @@
 {
   "repo_root": "/Users/shettyrohit0810/dev/LLMRouter",
   "totals": {
-    "total_source_files": 288,
+    "total_source_files": 297,
     "source_extensions_counted": [
       ".md",
       ".py",
@@ -12,16 +12,16 @@
     ]
   },
   "python_analysis": {
-    "total_python_files": 177,
-    "total_lines_of_code": 35261,
-    "total_classes": 127,
-    "total_functions": 850,
-    "total_methods": 428,
-    "total_free_functions": 422,
+    "total_python_files": 181,
+    "total_lines_of_code": 35275,
+    "total_classes": 128,
+    "total_functions": 885,
+    "total_methods": 430,
+    "total_free_functions": 455,
     "largest_modules": [
       {
         "file": "llmrouter/models/automix/data_pipeline.py",
-        "loc": 1087
+        "loc": 1093
       },
       {
         "file": "llmrouter/cli/router_chat.py",
@@ -75,7 +75,7 @@
       },
       {
         "class": "llmrouter/models/knnmultiroundrouter/router.py:KNNMultiRoundRouter",
-        "loc": 565
+        "loc": 564
       },
       {
         "class": "llmrouter/models/routerdc/router.py:DCRouter",
@@ -87,7 +87,7 @@
       },
       {
         "class": "llmrouter/models/gmtrouter/trainer.py:GMTRouterTrainer",
-        "loc": 398
+        "loc": 399
       },
       {
         "class": "llmrouter/models/automix/model.py:AutomixModel",
@@ -99,7 +99,7 @@
       },
       {
         "class": "llmrouter/models/hybrid_llm/router.py:HybridLLMRouter",
-        "loc": 341
+        "loc": 361
       }
     ],
     "largest_functions": [
@@ -140,8 +140,8 @@
         "loc": 187
       },
       {
-        "function": "llmrouter/utils/data_processing.py:process_unified_embeddings_and_routing",
-        "loc": 180
+        "function": "llmrouter/utils/api_calling.py:call_api",
+        "loc": 181
       }
     ],
     "parse_errors": []
@@ -179,6 +179,11 @@
         "vllm==0.6.3",
         "torch==2.4.0",
         "openai>=1.0"
+      ],
+      "dev": [
+        "ruff>=0.6",
+        "mypy>=1.10",
+        "pytest"
       ]
     }
   },
@@ -233,13 +238,15 @@
       "tests/test_plugin_system.py",
       "tests/test_openclaw_http_tool_calls.py"
     ],
-    "standalone_verification_scripts": 29,
+    "standalone_verification_scripts": 11,
     "standalone_script_dirs": [
       "tests/train_test",
       "tests/inference_test"
     ],
     "other_top_level_test_files": [
-      "tests/test_websocket.py"
+      "tests/conftest.py",
+      "tests/test_websocket.py",
+      "tests/__init__.py"
     ]
   }
 }

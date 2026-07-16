@@ -5,111 +5,109 @@ filename) — nothing here is a new claim introduced at report-writing time. Eff
 under an hour) / M(edium, a focused session) / L(arge, multi-session); Risk is the chance a fix
 introduces a regression elsewhere; Impact is what fixing it buys.
 
+**Phase 2 disposition summary** (see `phase2_completion_report.md` for full detail): items 1, 3, 4,
+6, 7, 11 fixed; item 8 addressed via controlled deprecation rather than fix-or-delete; item 2's
+root cause was corrected during investigation and fixed differently than originally described;
+item 10 substantially advanced (10 of ~19 previously-untested routers now have real pytest
+coverage); items 5, 9, 12, 13 remain open for Phase 3 — each was a real, valid finding, just not
+in Phase 2's approved Milestone 1 fix list or otherwise out of this phase's scope.
+
 ## Immediate Fixes
 
 Small, low-risk, high-confidence — each has a root cause traced to an exact source line.
 
-1. **Fix `GMTRouter.__init__` missing `model=`** (`class_relationships.md`,
-   `router_pipeline.md`'s gmtrouter entry). Pass the underlying `GMTRouterModel` (already imported
-   at `gmtrouter/router.py:21`) as `model=` to `super().__init__()`, matching every other router's
-   pattern. **Effort: S. Risk: low (isolated, one router). Impact: unblocks gmtrouter entirely —
-   currently unusable.**
+1. **✅ FIXED (Phase 2 Milestone 1).** Fix `GMTRouter.__init__` missing `model=`
+   (`class_relationships.md`, `router_pipeline.md`'s gmtrouter entry). Passed a placeholder
+   `nn.Identity()` as `model=` to `super().__init__()` (matching `TSRouter`'s existing lazy-model
+   pattern, not `GMTRouterModel` directly as originally guessed here — the real model is built
+   later, once graph data is available). Regression test:
+   `tests/regression/test_gmtrouter_construction.py`.
 
-2. **Fix `hybrid_llm`'s example config/data mismatch** (`router_pipeline.md`'s hybrid_llm entry).
-   Either change `configs/model_config_train/hybrid_llm.yaml`'s `hparam.large` to a model actually
-   present in `data/example_data/routing_data/default_routing_train_data.jsonl`, or regenerate the
-   example data to include `mixtral-8x22b-instruct-v0.1`. **Effort: S. Risk: low. Impact: unblocks
-   the shipped example for this router.**
+2. **✅ FIXED (Phase 2 Milestone 1) — root cause corrected during investigation.** The original
+   description above ("shipped config's `hparam.large` references a model absent from the
+   example data") turned out to be wrong: there is no `hparam.large` YAML key.
+   `_resolve_small_large()` computes small/large dynamically from `llm_data`'s size field, with no
+   check that the picked model has recorded routing data. Fixed by filtering to models with data
+   before picking by size. See `router_pipeline.md`'s corrected hybrid_llm entry for the full
+   trace.
 
-3. **Add the missing export for `KNNMultiRoundRouter`/`LLMMultiRoundRouter`**
-   (`plugin_architecture.md`'s "Known Gap"). Add both to `llmrouter/models/__init__.py`'s import
-   list (guarded by `try/except` like the other optional routers, for consistency). **Effort: S.
-   Risk: low. Impact: fixes `from llmrouter.models import X` for these 2 routers and unblocks
-   `pytest tests/` collection for their test files.**
+3. **✅ FIXED (Phase 2 Milestone 1).** Added the missing export for
+   `KNNMultiRoundRouter`/`LLMMultiRoundRouter` to `llmrouter/models/__init__.py`, guarded by
+   `try/except` like the other optional routers. Regression test:
+   `tests/regression/test_multiround_router_imports.py`.
 
-4. **Add missing `__init__.py` to `tests/train_test/` and `tests/inference_test/`**
-   (`architecture_decisions.md` decision #6, Phase 0 finding). Resolves the module-basename
-   collision that currently breaks `pytest tests/` collection even before considering #3.
-   **Effort: S. Risk: low. Impact: `pytest tests/` becomes runnable as one command instead of
-   requiring per-file invocation.**
+4. **✅ FIXED (Phase 2 Milestone 2).** Added `__init__.py` to `tests/train_test/`,
+   `tests/inference_test/`, and every new `tests/` subdirectory. `pytest tests/` now runs the
+   entire suite as one command.
 
-5. **Add the missing `custom_routers/thresholdrouter/config.yaml`** (`router_pipeline.md`'s
-   thresholdrouter entry) — the README's own usage example references a file that doesn't exist in
-   the repo. **Effort: S. Risk: low. Impact: makes the README's documented example actually
-   runnable.**
+5. **Not fixed — deferred to Phase 3.** `custom_routers/thresholdrouter/config.yaml` is still
+   missing. This wasn't in Phase 2's approved Milestone 1 fix list (the user's examples list named
+   6 specific items; this wasn't one of them), so per this phase's scope rule it was documented,
+   not fixed: `tests/integration/test_blocked_routers.py::test_thresholdrouter_missing_example_config`
+   skips with this exact reason, keeping it visible rather than silently absent.
 
 ## Medium-Priority Improvements
 
 Require more investigation or touch more than one file, but are well-scoped.
 
-6. **Fix `dcrouter`'s CPU dtype crash** (`router_pipeline.md`'s dcrouter entry,
-   `dcmodel.py:82`). Cast both tensors to a common dtype before the matmul in
-   `compute_similarity`, or gate the fp16 path behind a CUDA-availability check. **Effort: M
-   (needs to be tested against both CPU and, ideally, GPU paths). Risk: medium (touches the core
-   similarity computation). Impact: unblocks dcrouter/routerdc on CPU-only machines.**
+6. **✅ FIXED (Phase 2 Milestone 1).** Fixed `dcrouter`'s CPU dtype crash by promoting both
+   tensors to their common (higher-precision) dtype via `torch.promote_types` before the matmul in
+   `compute_similarity`, rather than truncating the trainable embeddings to fp16. Primary
+   regression test is a fast (<1s) unit test exercising `compute_similarity` directly with
+   synthetic mismatched-dtype tensors; a lightweight integration test uses a tiny fake backbone
+   (see `tests/regression/test_dcrouter_dtype.py`'s docstring for the isolation history — an
+   initial full-size attempt exceeded 10 minutes on CPU).
 
-7. **Consolidate the 11-trainer `project_root` bug into one shared helper** — **the single
-   highest-value fix identified in Phase 1** (`configuration_system.md`,
-   `architecture_decisions.md` decision #3). Add `llmrouter/utils/paths.py` (or similar) with one
-   correct `get_project_root()` implementation, and update all 11 affected trainers
-   (`knnrouter`, `svmrouter`, `mlprouter`, `mfrouter`, `elorouter`, `graphrouter`, `gmtrouter`,
-   `hybrid_llm`, `causallm_router`, `personalizedrouter`, `knnmultiroundrouter`) to use it instead
-   of their own copy-pasted, off-by-one computation. **Effort: M (11 files to update, each a
-   one-line change, but needs a regression check per router). Risk: medium — changes where 11
-   routers' trained models physically land, which could surprise anyone with existing pickled
-   models at the old (buggy) path; document as a breaking change for existing saved models.
-   Impact: high — fixes a genuine, previously-undiscovered bug affecting the majority of trainable
-   routers, and removes an 11-way code duplication.**
+7. **✅ FIXED (Phase 2 Milestone 1) — scope extended beyond the original description.**
+   Consolidated the 11-trainer `project_root` bug into `llmrouter/utils/paths.py`'s
+   `resolve_model_path()`. Investigation found the identical bug also independently existed in
+   each of the 11 routers' own `router.py` (load-path resolution), not just their `trainer.py`
+   (save-path resolution) as originally scoped here — both were fixed together as one unit. Also
+   implemented the migration-based backward-compatibility approach (auto-migrate models found at
+   the legacy path, with a `DeprecationWarning` and a `LLMROUTER_DISABLE_LEGACY_MIGRATION` opt-out)
+   rather than a hard breaking change, per explicit instruction during Phase 2 planning.
 
-8. **Fix or deprecate `llmrouter/serve/`'s broken `RouterAdapter`** — **the second-highest-value
-   fix** (`high_level.md`, `architecture_decisions.md` decision #7). Either delete
-   `llmrouter/serve/` in favor of `openclaw_router/` (if genuinely superseded), or fix
-   `RouterAdapter._load_router` to use the canonical `llmrouter.cli.router_inference.
-   ROUTER_REGISTRY` the way `openclaw_router/routers.py`'s `LLMRouterAdapter` already correctly
-   does. **Effort: M (needs a decision on deprecate-vs-fix, then either a deletion + doc update or
-   a rewrite of the loading logic). Risk: medium — `llmrouter.serve` is public API per its own
-   docstring, so deleting it is a breaking change for any external code importing it directly.
-   Impact: high — currently, following this module's own documented usage silently returns random
-   routing decisions instead of the requested router, with no error.**
+8. **✅ ADDRESSED (Phase 2 Milestone 1) — via controlled deprecation, not fix-or-delete.**
+   `llmrouter/serve/`'s `create_app`/`run_server` now emit a `DeprecationWarning` pointing to
+   `openclaw_router` on every call. The underlying `RouterAdapter` bug itself is unchanged (still
+   only loads `custom_routers/*`) — per explicit instruction, Phase 2 did not delete or rewrite it,
+   to preserve backward compatibility for any external code importing `llmrouter.serve` directly.
+   See `docs/architecture/decisions/0001-openclaw-server-deprecation.md` for the removal plan
+   (Phase 3+).
 
-9. **Preserve the discarded exception in `llmrouter/models/__init__.py`'s `try/except` guards**
-   (`plugin_architecture.md`, `architecture_decisions.md` decision #5). Change `except Exception:
-   X = None` to `except Exception as e: X = None; _X_IMPORT_ERROR = e` for the 6 guarded routers,
-   and expose these via `list-routers` or a debug flag. **Effort: M. Risk: low. Impact:
-   significantly improves debuggability when an optional router silently fails to load.**
+9. **Not fixed — deferred to Phase 3.** Preserving the discarded exception in
+   `llmrouter/models/__init__.py`'s `try/except` guards wasn't in Phase 2's approved Milestone 1
+   fix list. Still open.
 
 ## Long-Term Redesign Opportunities
 
 Larger scope, best planned as their own phase(s) rather than folded into quick fixes.
 
-10. **Convert the 29 standalone `tests/train_test/`/`tests/inference_test/` scripts into a real
-    pytest suite** (`architecture_decisions.md` decision #6). These already contain working
-    per-router train/inference logic (11 of the 13 train scripts and most inference scripts were
-    confirmed working in Phase 0/Phase 1) — the work is wrapping them in `assert`-based pytest
-    functions with shared fixtures (venv, example data) rather than rewriting logic from scratch.
-    **Effort: L. Risk: low (additive, doesn't change router behavior). Impact: very high —
-    this is currently the single biggest gap in the project's ability to catch regressions
-    automatically, directly serving this contract's standing "testing is mandatory" rule for every
-    future phase.**
+10. **🔶 SUBSTANTIALLY ADVANCED (Phase 2 Milestone 2), not fully complete.** Converted every
+    router confirmed runnable (10 routers: 5 classical-ML + graphrouter + smallest/largest_llm +
+    randomrouter + hybrid_llm) into real `tests/integration/` pytest tests, deleted their
+    now-superseded standalone scripts, and added explicit `pytest.skip()` placeholders (with exact
+    reasons) for every blocked/not-yet-exercised router so nothing is silently omitted. `pytest
+    tests/` now runs as one command (35→50 passing tests across Milestones 2-6). Still open for
+    Phase 3: `personalizedrouter`, `llmmultiroundrouter`/`knnmultiroundrouter`'s full behavior (only
+    their imports are tested), and the gated-model/GPU/external-repo-blocked routers remain
+    untested pending those external prerequisites.
 
-11. **Investigate and likely fix `list-routers`' eager-import performance cost**
-    (`performance_baseline.md`). A lazy-loading path that only reads registry names without fully
-    importing every router class (including the `torch-geometric`/`transformers`-heavy ones) could
-    plausibly cut the measured 6.44s median significantly. **Effort: L (touches the registry
-    construction mechanism used by both listing and actual routing — needs careful testing that
-    lazy loading doesn't break the `try/except` optional-router guard behavior).
-    Risk: medium. Impact: medium — `list-routers` is a common, cheap-seeming operation; its
-    current cost is a poor first impression for new users.**
+11. **✅ FIXED (Phase 2 Milestone 5) — via a more precise mechanism than originally guessed here.**
+    `python -X importtime` profiling found the cost was not "importing every router class" broadly,
+    but three specific module-level imports of `transformers`/`litellm` in
+    `llmrouter/utils/embeddings.py`, `llmrouter/utils/api_calling.py`, and
+    `llmrouter/models/automix/data_pipeline.py`, each already used inside an existing lazy-init
+    function but imported at module level anyway. Deferred each import into its consuming
+    function. Measured: 6.44s → 4.71s median (~27% faster). See
+    `performance_baseline.md`'s Phase 2 update for the full before/after.
 
-12. **Formal deep-dive on `llmmultiroundrouter`, `personalizedrouter`, and `router_r1`**
-    (`router_pipeline.md` — all three flagged as "not attempted" or "not deep-read" in Phase 1
-    given time budget; `llmmultiroundrouter` in particular is the largest class in the repo at
-    672 LOC). **Effort: L. Risk: none (read-only). Impact: closes the remaining
-    documentation gaps this phase couldn't reach, and `router_r1` specifically would need a GPU
-    environment to actually exercise.**
+12. **Not fixed — deferred to Phase 3.** The deep-dive on `llmmultiroundrouter`,
+    `personalizedrouter`, and `router_r1` wasn't in Phase 2's approved scope (bug-fixing/
+    stabilization, not new investigation). Still open, and still recommended.
 
-13. **Document external prerequisites the README currently omits** — gated HuggingFace model
-    access for `automix`/`causallm_router`, the sibling `TSRouter` repository requirement for
-    `tsrouter`, and `router_r1`'s GPU/`vllm` requirement (`router_pipeline.md`'s respective
-    entries). **Effort: S per item, README-only change. Risk: none. Impact: medium — turns a
-    runtime 401/`FileNotFoundError` surprise into an upfront, documented prerequisite.**
+13. **Not fixed — deferred to Phase 3.** Documenting external prerequisites in the README wasn't
+    in Phase 2's approved Milestone 1 fix list. Still open. (Note: this Phase 1 doc's own findings
+    — e.g. `tsrouter`'s sibling-repo requirement, the gated-model routers — are already documented
+    in `router_pipeline.md` and `tests/integration/test_blocked_routers.py`'s skip reasons; what's
+    still missing is surfacing these in the project's actual README for a first-time user.)

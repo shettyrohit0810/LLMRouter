@@ -5,17 +5,17 @@ structural change to keep this file current.
 
 ## Totals
 
-- Total source files (.md, .py, .sh, .toml, .yaml, .yml): **288**
-- Python files: **177**
-- Lines of code (Python): **35261**
-- Classes: **127**
-- Functions (total): **850** (428 methods, 422 free functions)
+- Total source files (.md, .py, .sh, .toml, .yaml, .yml): **297**
+- Python files: **181**
+- Lines of code (Python): **35275**
+- Classes: **128**
+- Functions (total): **885** (430 methods, 455 free functions)
 
 ## Largest Modules (by LOC)
 
 | File | LOC |
 |---|---|
-| `llmrouter/models/automix/data_pipeline.py` | 1087 |
+| `llmrouter/models/automix/data_pipeline.py` | 1093 |
 | `llmrouter/cli/router_chat.py` | 1066 |
 | `openclaw_router/server.py` | 873 |
 | `ComfyUI/nodes.py` | 855 |
@@ -33,13 +33,13 @@ structural change to keep this file current.
 | `llmrouter/models/llmmultiroundrouter/router.py:LLMMultiRoundRouter` | 672 |
 | `llmrouter/models/automix/router.py:AutomixRouter` | 589 |
 | `llmrouter/models/personalizedrouter/router.py:PersonalizedRouter` | 581 |
-| `llmrouter/models/knnmultiroundrouter/router.py:KNNMultiRoundRouter` | 565 |
+| `llmrouter/models/knnmultiroundrouter/router.py:KNNMultiRoundRouter` | 564 |
 | `llmrouter/models/routerdc/router.py:DCRouter` | 554 |
 | `llmrouter/models/graphrouter/router.py:GraphRouter` | 531 |
-| `llmrouter/models/gmtrouter/trainer.py:GMTRouterTrainer` | 398 |
+| `llmrouter/models/gmtrouter/trainer.py:GMTRouterTrainer` | 399 |
 | `llmrouter/models/automix/model.py:AutomixModel` | 389 |
 | `llmrouter/models/gmtrouter/data_loader.py:GMTRouterDataLoader` | 380 |
-| `llmrouter/models/hybrid_llm/router.py:HybridLLMRouter` | 341 |
+| `llmrouter/models/hybrid_llm/router.py:HybridLLMRouter` | 361 |
 
 ## Largest Functions (by LOC)
 
@@ -54,7 +54,7 @@ structural change to keep this file current.
 | `openclaw_router/server.py:chat_completions` | 210 |
 | `llmrouter/models/graphrouter/router.py:route_batch` | 206 |
 | `llmrouter/cli/router_inference.py:infer_query` | 187 |
-| `llmrouter/utils/data_processing.py:process_unified_embeddings_and_routing` | 180 |
+| `llmrouter/utils/api_calling.py:call_api` | 181 |
 
 ## External Dependencies
 
@@ -93,6 +93,12 @@ Optional extra `all`:
 - `torch==2.4.0`
 - `openai>=1.0`
 
+Optional extra `dev`:
+
+- `ruff>=0.6`
+- `mypy>=1.10`
+- `pytest`
+
 ## Routers
 
 - Built-in router packages (`llmrouter/models/*`): **18** (automix, causallm_router, elorouter, gmtrouter, graphrouter, hybrid_llm, knnmultiroundrouter, knnrouter, largest_llm, llmmultiroundrouter, mfrouter, mlprouter, personalizedrouter, router_r1, routerdc, smallest_llm, svmrouter, tsrouter)
@@ -115,5 +121,5 @@ Note: `llmrouter list-routers` reports 25 inference-registered names because sev
 ## Tests
 
 - Pytest-collectible test functions: **8** (in `tests/test_plugin_system.py`, `tests/test_openclaw_http_tool_calls.py`)
-- Standalone verification scripts (not pytest-collectible): **29** (in `tests/train_test`, `tests/inference_test`)
+- Standalone verification scripts (not pytest-collectible): **11** (in `tests/train_test`, `tests/inference_test`)
 
