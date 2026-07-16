@@ -10,6 +10,7 @@ of openclaw_router/*.py change because of this backend's existence.
 from fastapi import APIRouter, FastAPI
 
 from backend.config import BackendConfig
+from backend.api.exceptions.handlers import register_exception_handlers
 from backend.api.health.routes import router as health_router
 from backend.api.middleware.logging_context import configure_logging
 from backend.api.routers.management import router as management_router
@@ -24,6 +25,7 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
         description="Production backend: management API + mounted OpenAI-compatible API",
         version="0.1.0",
     )
+    register_exception_handlers(app)
 
     # Register this backend's own routes FIRST -- Starlette checks routes in the
     # order they were added, so /health here wins over openclaw_router's own
