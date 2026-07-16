@@ -1,6 +1,7 @@
 import torch
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model, load_model
+from llmrouter.utils.paths import resolve_model_path
 import os
 
 
@@ -18,9 +19,12 @@ class SVMRouterTrainer(BaseTrainer):
         self.query_embedding_list = router.query_embedding_list
         self.model_name_list = router.model_name_list
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.ini_model_path = os.path.join(project_root, router.cfg["model_path"]["ini_model_path"])
-        self.save_model_path = os.path.join(project_root, router.cfg["model_path"]["save_model_path"])
+        self.ini_model_path = resolve_model_path(
+            router.cfg["model_path"]["ini_model_path"], for_saving=False
+        )
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
+        )
 
         self.model = router.svm_model
         print("[SVMRouterTrainer] Initialized with router.")

@@ -89,11 +89,25 @@ actually one directory deeper, in `llmrouter/models/<router>/`.
 independently containing the identical buggy 3-`dirname()` line, confirmed at a specific line
 number in each file during this session's audit.
 
-**Consequence, runtime-verified**: `llmrouter train --router knnrouter ...` (Phase 0 and this
-phase's Milestone 0) saves to `<repo>/llmrouter/saved_models/knnrouter/knnrouter.pkl` — inside the
+**Correction (Phase 2 — extends this finding's scope):** Phase 2's fix work discovered the
+identical buggy 3-`dirname()` pattern *also* independently appears in **each of these 11 routers'
+own `router.py`** (not just their `trainer.py`), used to resolve `load_model_path` at inference
+time — e.g. `knnrouter/router.py`'s `route_single`/`route_batch` each recompute the same broken
+`project_root` before calling `load_model`. This wasn't part of Phase 1's audit (which specifically
+looked at `trainer.py` files' save-path resolution) and was only discovered when the Phase 2 fix to
+`trainer.py`'s save path caused inference to fail looking in the *old* broken location — proving
+the bug's real footprint is 22 buggy call sites across 11 router/trainer file pairs, not 11. Per
+the Phase 2 rule that a shared-root-cause bug touching multiple files should be fixed as one unit
+rather than stopping at an arbitrary file boundary, both `trainer.py` and `router.py` in all 11
+affected routers were updated together. See `phase2_completion_report.md` for the fix commit.
+
+**Consequence, runtime-verified**: `llmrouter train --router knnrouter ...` (Phase 0 and Phase 1's
+Milestone 0) saved to `<repo>/llmrouter/saved_models/knnrouter/knnrouter.pkl` — inside the
 package — not `<repo>/saved_models/knnrouter/knnrouter.pkl` as the YAML's `save_model_path:
 'saved_models/knnrouter/knnrouter.pkl'` would suggest to a reader expecting repo-root-relative
-paths.
+paths. **Fixed in Phase 2** via a shared `llmrouter/utils/paths.py` helper (`resolve_model_path`),
+used by both the save side (`trainer.py`) and load side (`router.py`) in all 11 routers, with
+automatic one-time migration for any model already saved at the old (buggy) location.
 
 ### Mechanism 3 — Router-level override (correct, repo-root-relative, different code path)
 

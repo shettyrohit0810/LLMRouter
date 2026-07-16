@@ -77,6 +77,16 @@ class RouterModule(nn.Module):
         Returns:
             torch.Tensor: Similarity matrix, shape (batch_size, num_nodes)
         """
+        # The backbone encoder can produce fp16 hidden states (input1) while
+        # self.embeddings stays fp32 (its learnable parameters), which used to
+        # crash the matmul below on CPU with a dtype mismatch. Promote to the
+        # higher-precision dtype rather than truncating the trainable
+        # embeddings to fp16, which would risk gradient/precision issues.
+        if input1.dtype != input2.dtype:
+            common_dtype = torch.promote_types(input1.dtype, input2.dtype)
+            input1 = input1.to(common_dtype)
+            input2 = input2.to(common_dtype)
+
         if self.similarity_function == "cos":
             # Cosine similarity
             return (input1 @ input2.T) / (

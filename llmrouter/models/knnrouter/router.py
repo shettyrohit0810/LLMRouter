@@ -8,6 +8,7 @@ import copy
 from sklearn.neighbors import KNeighborsClassifier
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 
 class KNNRouter(MetaRouter):
@@ -82,8 +83,9 @@ class KNNRouter(MetaRouter):
                 Updated query dictionary containing:
                     - "model_name": predicted model name.
         """
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         self.knn_model = load_model(load_model_path)
 
         # Compute query embedding and predict model
@@ -128,8 +130,9 @@ class KNNRouter(MetaRouter):
                     - "success": whether the API call succeeded
         """
         # Load model once
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         self.knn_model = load_model(load_model_path)
 
         # Determine which data to use

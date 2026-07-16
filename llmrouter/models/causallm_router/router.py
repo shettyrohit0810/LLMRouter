@@ -5,6 +5,7 @@ import torch.nn as nn
 import copy
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 
 class CausalLMRouter(MetaRouter):
@@ -110,10 +111,8 @@ Best LLM:"""
 
         from vllm import LLM, SamplingParams
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_model_path = os.path.join(
-            project_root,
-            self.cfg["model_path"]["load_model_path"]
+        load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
         )
 
         # Load finetuned model with vLLM

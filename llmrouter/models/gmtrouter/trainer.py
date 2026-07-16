@@ -17,6 +17,7 @@ import numpy as np
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.models.gmtrouter.data_loader import GMTRouterDataLoader
 from llmrouter.models.gmtrouter.models import GMTRouterModel
+from llmrouter.utils.paths import resolve_model_path
 
 
 class GMTRouterTrainer(BaseTrainer):
@@ -65,15 +66,16 @@ class GMTRouterTrainer(BaseTrainer):
 
         # Checkpoint configuration
         checkpoint_config = router.cfg.get("checkpoint", {})
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.checkpoint_root = os.path.join(project_root, checkpoint_config.get("root", "models"))
+        self.checkpoint_root = resolve_model_path(
+            checkpoint_config.get("root", "models"), for_saving=True
+        )
         self.save_every = checkpoint_config.get("save_every", 25)
 
         # Model paths
         model_path_config = router.cfg.get("model_path", {})
-        self.save_model_path = os.path.join(
-            project_root,
-            model_path_config.get("save_model_path", "saved_models/gmtrouter/gmtrouter.pt")
+        self.save_model_path = resolve_model_path(
+            model_path_config.get("save_model_path", "saved_models/gmtrouter/gmtrouter.pt"),
+            for_saving=True,
         )
 
         # Data loader

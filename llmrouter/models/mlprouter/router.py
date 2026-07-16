@@ -7,6 +7,7 @@ import torch.nn.functional as F
 import copy
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 
 class MLPClassifierNN(nn.Module):
@@ -168,8 +169,9 @@ class MLPRouter(MetaRouter):
         """
         Route a single query using the trained MLP model.
         """
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        self.load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         model, model_type = self._load_mlp_model()
 
         query_embedding = get_longformer_embedding(query["query"])
@@ -208,8 +210,9 @@ class MLPRouter(MetaRouter):
                 A list of query dictionaries with response, tokens, and performance metrics.
         """
         # Load model once
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        self.load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         model, model_type = self._load_mlp_model()
 
         # Determine which data to use

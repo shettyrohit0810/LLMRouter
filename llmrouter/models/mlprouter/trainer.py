@@ -6,6 +6,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model, load_model
+from llmrouter.utils.paths import resolve_model_path
 from .router import MLPClassifierNN
 
 
@@ -33,9 +34,12 @@ class MLPTrainer(BaseTrainer):
         self.hparam = router.hparam
 
         # Paths
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.ini_model_path = os.path.join(project_root, router.cfg["model_path"]["ini_model_path"])
-        self.save_model_path = os.path.join(project_root, router.cfg["model_path"]["save_model_path"])
+        self.ini_model_path = resolve_model_path(
+            router.cfg["model_path"]["ini_model_path"], for_saving=False
+        )
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
+        )
 
         # Build model
         hidden_layer_sizes = self.hparam.get("hidden_layer_sizes", [128, 64])

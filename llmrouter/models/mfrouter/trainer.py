@@ -6,6 +6,7 @@ from torch.utils.data import Dataset, DataLoader
 
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model, get_longformer_embedding
+from llmrouter.utils.paths import resolve_model_path
 
 from .router import BilinearMF
 
@@ -69,9 +70,8 @@ class MFRouterTrainer(BaseTrainer):
         # -----------------------
         # MATCH mlptrainer.py: save path only
         # -----------------------
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.save_model_path = os.path.join(
-            project_root, router.cfg["model_path"]["save_model_path"]
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
         )
 
         # Build bilinear MF model

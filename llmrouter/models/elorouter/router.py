@@ -6,6 +6,7 @@ import torch.nn as nn
 
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 
 class EloRouter(MetaRouter):
@@ -45,8 +46,9 @@ class EloRouter(MetaRouter):
         if self.model_loaded:
             return
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        load_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
 
         elo_obj = load_model(load_path)
 

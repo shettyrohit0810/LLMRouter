@@ -8,6 +8,7 @@ from sklearn.preprocessing import MinMaxScaler
 
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 from .graph_nn import FormData, GNNPredictor
 
 
@@ -69,9 +70,9 @@ class GraphRouter(MetaRouter):
 
     def _get_model_path(self, key: str) -> str:
         """Get model path from config."""
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         model_paths = self.cfg.get("model_path", {})
-        return os.path.join(project_root, model_paths.get(key, f"models/gnn_{key}.pt"))
+        relative_path = model_paths.get(key, f"models/gnn_{key}.pt")
+        return resolve_model_path(relative_path, for_saving=(key == "save_model_path"))
 
     def _prepare_training_data(self):
         """

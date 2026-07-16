@@ -68,6 +68,18 @@ except Exception:
     TSRouter = None
     TSRouterTrainer = None
 
+try:
+    from .knnmultiroundrouter import KNNMultiRoundRouter
+    from .knnmultiroundrouter import KNNMultiRoundRouterTrainer
+except Exception:
+    KNNMultiRoundRouter = None
+    KNNMultiRoundRouterTrainer = None
+
+try:
+    from .llmmultiroundrouter import LLMMultiRoundRouter
+except Exception:
+    LLMMultiRoundRouter = None
+
 __all__ = [
     "MetaRouter",
     "BaseTrainer",
@@ -114,4 +126,9 @@ __all__ = [
 
     "TSRouter",
     "TSRouterTrainer",
+
+    "KNNMultiRoundRouter",
+    "KNNMultiRoundRouterTrainer",
+
+    "LLMMultiRoundRouter",
 ]

@@ -11,6 +11,7 @@ from transformers import (
 )
 from peft import LoraConfig, get_peft_model, TaskType
 from llmrouter.models.base_trainer import BaseTrainer
+from llmrouter.utils.paths import resolve_model_path
 
 
 class CausalLMTrainer(BaseTrainer):
@@ -41,12 +42,11 @@ class CausalLMTrainer(BaseTrainer):
         self.base_model_name = self.model_config.get("base_model", "meta-llama/Llama-2-7b-hf")
 
         # Get model paths
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         model_path_config = router.cfg.get("model_path", {})
 
-        self.save_model_path = os.path.join(
-            project_root,
-            model_path_config.get("save_model_path", "saved_models/causallm_router")
+        self.save_model_path = resolve_model_path(
+            model_path_config.get("save_model_path", "saved_models/causallm_router"),
+            for_saving=True,
         )
 
         # Initialize tokenizer and model

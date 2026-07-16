@@ -8,6 +8,7 @@ import copy
 
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 
 class BilinearMF(nn.Module):
@@ -123,8 +124,9 @@ class MFRouter(MetaRouter):
     # Route a single query
     # ---------------------------------------------------------
     def route_single(self, query: Dict[str, Any]) -> Dict[str, Any]:
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        self.load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         model = self._load_mf_model()
 
         q_emb = self.embed_query(query["query"]).to(model.device)
@@ -161,8 +163,9 @@ class MFRouter(MetaRouter):
                 A list of query dictionaries with response, tokens, and performance metrics.
         """
         # Load model once
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.load_model_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        self.load_model_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         model = self._load_mf_model()
 
         # Determine which data to use

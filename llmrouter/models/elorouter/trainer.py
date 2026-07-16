@@ -6,6 +6,7 @@ from sklearn.linear_model import LogisticRegression
 
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model
+from llmrouter.utils.paths import resolve_model_path
 
 
 def compute_elo_mle(
@@ -49,9 +50,8 @@ class EloRouterTrainer(BaseTrainer):
         self.router = router
         self.routing_df = router.routing_data_train.reset_index(drop=True)
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.save_model_path = os.path.join(
-            project_root, router.cfg["model_path"]["save_model_path"]
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
         )
 
         print("[EloRouterTrainer] Initialized.")

@@ -81,12 +81,14 @@ an OpenAI-compatible "OpenClaw Router" server:
 
 **[inference]** This looks like `llmrouter/serve/` predates `openclaw_router/` and was superseded
 by it (the README's "Full Guide" link for OpenClaw points at `openclaw_router/README.md`, not
-`llmrouter/serve/`), but `llmrouter/serve/` was never removed or marked deprecated. Nothing in the
-repo states this explicitly — it's inferred from the CLI wiring and the relative feature
-completeness of the two implementations. **Practical consequence**: any code that imports
-`llmrouter.serve` directly (as its own docstring instructs) rather than going through the
-`llmrouter serve` CLI command will get the broken, custom-routers-only adapter. This is logged as
-a candidate finding in `phase2_recommendations.md`.
+`llmrouter/serve/`). **Addressed in Phase 2** via a controlled deprecation (not deletion, to
+preserve backward compatibility): `llmrouter.serve.create_app`/`run_server` now emit a
+`DeprecationWarning` pointing to `openclaw_router` on every call, and
+`docs/architecture/decisions/0001-openclaw-server-deprecation.md` records why the deprecated
+implementation is retained for now, what's canonical, and the removal plan. The underlying
+`RouterAdapter` bug itself is unchanged (still only loads `custom_routers/*`) — Phase 2's fix is
+the warning/documentation, not a behavior change to the deprecated module, per this phase's
+backward-compatibility constraint.
 
 ## How Subsystems Relate
 

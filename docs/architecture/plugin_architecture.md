@@ -125,26 +125,33 @@ router was never built." **[inference]** No verbose/logging path surfaces *why* 
 load unless a developer manually re-runs the import outside the `try/except` to see the real
 error — this is a real debuggability cost, not just a style preference.
 
-## Known Gap: Two Divergent Router-Loading Paths
+## Known Gap: Two Divergent Router-Loading Paths (Fixed in Phase 2)
 
-**[source, both paths confirmed]** `KNNMultiRoundRouter` and `LLMMultiRoundRouter` are the clearest
-evidence that this repo has **two parallel, inconsistent ways to load a built-in router**:
+**[source, both paths confirmed]** `KNNMultiRoundRouter` and `LLMMultiRoundRouter` were the
+clearest evidence that this repo had **two parallel, inconsistent ways to load a built-in
+router**:
 
 - **Path A — package export** (`from llmrouter.models import X`): `llmrouter/models/__init__.py`
-  never imports either multi-round router at all — not even inside a `try/except` guard. Confirmed
+  never imported either multi-round router at all — not even inside a `try/except` guard. Confirmed
   by reading the full file in Milestone 2's `class_relationships.md` prep and re-confirmed here:
-  there is no `from .knnmultiroundrouter import ...` line anywhere in `__init__.py`.
+  there was no `from .knnmultiroundrouter import ...` line anywhere in `__init__.py`.
 - **Path B — direct submodule import** (`from llmrouter.models.knnmultiroundrouter import X`):
   both `router_inference.py:46-47` and `router_train.py:44-45` import these two routers directly
   from their submodules, bypassing `llmrouter/models/__init__.py` entirely.
 
 **Consequence, runtime-verified in Phase 0**: `llmrouter infer --router knnmultiroundrouter ...`
-works fine (goes through Path B, which the CLI uses). `from llmrouter.models import
+worked fine (goes through Path B, which the CLI uses). `from llmrouter.models import
 KNNMultiRoundRouter` — exactly what `tests/train_test/test_knnmultiroundrouter.py` and
-`tests/inference_test/{test_knnmultiroundrouter,test_llmmultiroundrouter}.py` do — raises
-`ImportError`, and additionally breaks `pytest tests/` collection for their entire parent
+`tests/inference_test/{test_knnmultiroundrouter,test_llmmultiroundrouter}.py` do — raised
+`ImportError`, and additionally broke `pytest tests/` collection for their entire parent
 directory (pytest tries to import the file to collect it, hits the `ImportError`, and aborts
 collection for every file in that run — confirmed in Phase 0).
+
+**Fixed in Phase 2**: added `try/except`-guarded exports for both routers to
+`llmrouter/models/__init__.py`, matching the pattern already used for the other optional routers
+(`GraphRouter`, `CausalLMRouter`, etc.). Both loading paths now agree — this section is preserved
+as the historical record of the finding, not removed, per the documentation-correction practice
+established across this phase.
 
 This isn't a plugin-system bug per se (the plugin system itself works correctly, per
 `tests/test_plugin_system.py`'s 3/3 passing tests) — it's an inconsistency in how the **built-in**

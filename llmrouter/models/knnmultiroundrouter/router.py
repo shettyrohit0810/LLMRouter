@@ -5,6 +5,7 @@ import copy
 from sklearn.neighbors import KNeighborsClassifier
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 
 # Optional imports for local LLM inference
 try:
@@ -107,16 +108,15 @@ class KNNMultiRoundRouter(MetaRouter):
         
         # Construct model path dynamically (only when needed, not during __init__)
         # This allows training to work when load_model_path doesn't exist in config
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         load_model_path = self.cfg.get("model_path", {}).get("load_model_path")
-        
+
         if not load_model_path:
             raise RuntimeError(
                 "load_model_path not found in config. "
                 "Please ensure the model is trained and load_model_path is specified in the config."
             )
-        
-        knn_model_path = os.path.join(project_root, load_model_path)
+
+        knn_model_path = resolve_model_path(load_model_path, for_saving=False)
         
         try:
             self.knn_model = load_model(knn_model_path)

@@ -90,26 +90,30 @@ CLI's "not available for training" list) and `RouterR1`/`LLMMultiRoundRouter` (p
 LLM-reasoning-based, no trainer implementation — same CLI list, cross-checked against Phase 0's
 `llmrouter list-routers` output).
 
-## What Happens When a Subclass Violates the Contract: `GMTRouter`
+## What Happened When a Subclass Violated the Contract: `GMTRouter` (Fixed in Phase 2)
 
-This is a concrete, fully source-traced example of contract violation, not a hypothetical. Every
-correctly-implemented router's `__init__` passes `model=` to `super().__init__()` — e.g.
-`RandomRouter` does `super().__init__(model=model, yaml_path=yaml_path)` (the README's own
-documented pattern, matching `custom_routers/randomrouter/router.py`). `GMTRouter` does not:
+This was a concrete, fully source-traced example of contract violation, not a hypothetical, and is
+preserved here as a worked example even though it's now fixed. Every correctly-implemented router's
+`__init__` passes `model=` to `super().__init__()` — e.g. `RandomRouter` does
+`super().__init__(model=model, yaml_path=yaml_path)` (the README's own documented pattern, matching
+`custom_routers/randomrouter/router.py`). `GMTRouter` did not:
 
 ```python
-# llmrouter/models/gmtrouter/router.py:54-61
+# llmrouter/models/gmtrouter/router.py:54-61 (pre-Phase-2)
 def __init__(self, yaml_path: str):
     ...
     super().__init__(yaml_path=yaml_path)   # missing model= — MetaRouter.__init__ requires it
 ```
 
-Because `MetaRouter.__init__`'s `model` parameter has no default, this raises
+Because `MetaRouter.__init__`'s `model` parameter has no default, this raised
 `TypeError: MetaRouter.__init__() missing 1 required positional argument: 'model'` the instant
-`GMTRouter(yaml_path)` is called — **not** a subtler runtime failure. This was independently
-observed as a training-time crash in Phase 0 and is now traced to its exact source line. See
-`router_pipeline.md`'s `gmtrouter` entry for the full write-up and `phase2_recommendations.md` for
-the fix.
+`GMTRouter(yaml_path)` was called — **not** a subtler runtime failure. This was independently
+observed as a training-time crash in Phase 0 and traced to its exact source line in Phase 1.
+**Fixed in Phase 2** by passing a placeholder `nn.Identity()` as `model=` (the real
+`GMTRouterModel` is built later, once graph data is available — the same lazy-model pattern
+`TSRouter` already uses elsewhere in this codebase). See `router_pipeline.md`'s `gmtrouter` entry
+for the full write-up, including a separate, still-unfixed data-availability issue the fix
+surfaced.
 
 ## Design Tradeoffs
 

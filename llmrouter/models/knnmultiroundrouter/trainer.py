@@ -1,6 +1,7 @@
 import torch
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model, load_model
+from llmrouter.utils.paths import resolve_model_path
 import os
 
 
@@ -29,16 +30,16 @@ class KNNMultiRoundRouterTrainer(BaseTrainer):
         self.query_embedding_list = router.query_embedding_list
         self.model_name_list = router.model_name_list
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-
         # Get paths from config
         ini_model_path = router.cfg["model_path"].get("ini_model_path", None)
         if ini_model_path:
-            self.ini_model_path = os.path.join(project_root, ini_model_path)
+            self.ini_model_path = resolve_model_path(ini_model_path, for_saving=False)
         else:
             self.ini_model_path = None
 
-        self.save_model_path = os.path.join(project_root, router.cfg["model_path"]["save_model_path"])
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
+        )
 
         self.model = router.knn_model
 

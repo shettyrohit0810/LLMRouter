@@ -3,10 +3,16 @@ LLMRouter OpenAI-Compatible Server
 ==================================
 Provides an OpenAI-compatible API that integrates directly with OpenClaw and other frontends.
 
+.. deprecated:: Phase 2
+    Deprecated in favor of ``openclaw_router`` -- see
+    ``docs/architecture/decisions/0001-openclaw-server-deprecation.md``.
+    Importing this module via ``llmrouter.serve`` now emits a
+    ``DeprecationWarning``.
+
 Usage:
     llmrouter serve --config serve_config.yaml
 
-Or via code:
+Or via code (deprecated -- use openclaw_router instead):
     from llmrouter.serve import create_app, run_server
     app = create_app(config_path="serve_config.yaml")
     run_server(app, port=8000)

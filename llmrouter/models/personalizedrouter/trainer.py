@@ -1,6 +1,7 @@
 import os
 import torch
 from llmrouter.models.base_trainer import BaseTrainer
+from llmrouter.utils.paths import resolve_model_path
 
 
 class PersonalizedRouterTrainer(BaseTrainer):
@@ -10,14 +11,15 @@ class PersonalizedRouterTrainer(BaseTrainer):
         self.router = router
         self.device = device if device else ("cuda" if torch.cuda.is_available() else "cpu")
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         model_path_config = router.cfg.get("model_path", {}) or {}
 
-        self.ini_model_path = os.path.join(
-            project_root, model_path_config.get("ini_model_path", "models/personalized_init.pt")
+        self.ini_model_path = resolve_model_path(
+            model_path_config.get("ini_model_path", "models/personalized_init.pt"),
+            for_saving=False,
         )
-        self.save_model_path = os.path.join(
-            project_root, model_path_config.get("save_model_path", "models/personalizedrouter.pt")
+        self.save_model_path = resolve_model_path(
+            model_path_config.get("save_model_path", "models/personalizedrouter.pt"),
+            for_saving=True,
         )
 
         self.gnn_predictor = router.gnn_predictor

@@ -325,58 +325,96 @@ attempted" means neither phase exercised it (documented from source only).
   learned similarity function (`compute_similarity`, `llmrouter/models/routerdc/dcmodel.py:82`)
   between query hidden states and per-model embeddings.
 - **Training Flow:** `DCTrainer.train()` computes contrastive loss over `(query, model_embeddings)`
-  batches — **crashes on this CPU-only machine**, see Limitations.
+  batches. **Fixed in Phase 2** (was: crashed on CPU-only machines) — see Limitations.
 - **Inference Flow:** `route_batch` computes similarity scores and selects the top match
   [source: `dcmodel.py:82`, `router.py:185-208` per the `class_relationships.md`/component
   research pass].
 - **Inputs:** Query text, per-model embeddings, `hparam.temperature`.
 - **Outputs:** Trained similarity model; at inference, a routed model name.
-- **Configuration:** `configs/model_config_{train,test}/routerdc.yaml` (registered under both
-  `dcrouter` and `routerdc` aliases, `router_inference.py:69-70`).
-- **Dependencies:** `torch`.
-- **Complexity:** Not benchmarked — training never completed on this machine.
+- **Configuration:** `configs/model_config_{train,test}/dcrouter.yaml` **(correction, Phase 2: the
+  actual filename is `dcrouter.yaml`, not `routerdc.yaml` as Phase 1 stated — verified by directory
+  listing)**; the router class is registered under both `dcrouter` and `routerdc` aliases
+  (`router_inference.py:69-70`), which is where Phase 1's filename assumption came from.
+- **Dependencies:** `torch`, `transformers` (real backbone: `microsoft/mdeberta-v3-base`).
+- **Complexity:** Real end-to-end training exercised in Phase 2 (previously never completed on this
+  machine) — dominant per-step cost is the DeBERTa backbone's forward/backward pass over
+  512-token padded sequences (measured: DCRouter construction itself is fast, ~3s; a single real
+  training step is 10+ minutes on this CPU-only machine regardless of dataset/batch size, since
+  cost is dominated by sequence length through the transformer, not sample count — see
+  `phase2_completion_report.md`'s testing-isolation notes).
 - **Advantages:** **[inference]** Contrastive objectives typically produce better-separated
   embedding spaces than plain classification losses for this kind of "pick the best of k" task —
   general ML reasoning, not confirmed against this specific implementation's results.
-- **Limitations:** **Verified broken — a real bug, source-confirmed this session.**
-  `compute_similarity` (`dcmodel.py:82`) does `input1 @ input2.T` where one tensor is `float16` and
-  the other `float32`, raising `RuntimeError: expected m1 and m2 to have the same dtype, but got:
-  c10::Half != float` on CPU (Phase 0 traceback, root cause now located at the exact line). Looks
-  like a half-precision code path written assuming GPU autocast, not guarded for CPU-only training.
-- **Potential Improvements:** Cast both tensors to a common dtype before the matmul in
-  `compute_similarity`, or gate the fp16 path behind a CUDA-availability check.
+- **Limitations:** **Fixed in Phase 2** (was verified broken in Phase 0/1). Root cause confirmed at
+  the exact line: `compute_similarity` (`dcmodel.py:82`) did `input1 @ input2.T` where `input1`
+  (the backbone's hidden state) is `float16` and `input2` (`self.embeddings.weight`, the learnable
+  per-LLM embedding table) is `float32`, raising `RuntimeError: expected m1 and m2 to have the same
+  dtype, but got: c10::Half != float` — confirmed via runtime traceback that `input1` specifically
+  is the fp16 tensor. Fixed by promoting both tensors to their common (higher-precision) dtype via
+  `torch.promote_types` before the matmul, rather than truncating the trainable embeddings to
+  fp16. **Separately documented implementation constraint (not a bug)**: `DCTrainer.loss_func`'s
+  optional cluster-contrastive loss term (`cluster_loss_weight > 0`) requires multiple distinct
+  clusters represented within a batch to form valid contrastive pairs — a batch drawn from too
+  small or too homogeneous a data slice will fail in `compute_cluster_loss` with `RuntimeError:
+  stack expects a non-empty TensorList`. This is a real precondition of that loss term, unrelated
+  to the dtype fix, discovered while designing a bounded regression test (see
+  `phase2_completion_report.md`).
+- **Potential Improvements:** Addressed by the Phase 2 fix. Remaining: `compute_cluster_loss`
+  could raise a clearer error naming the insufficient-cluster-diversity condition instead of a raw
+  `torch.stack` failure.
 
 ### hybrid_llm (`HybridLLMRouter` / `HybridLLMTrainer`)
 
 - **Purpose:** Probabilistically route between exactly two models (a "small" and a "large" one)
   based on a learned threshold.
-- **Algorithm:** Hybrid LLM routing (README cites arXiv:2404.14618, ICLR 2024) — probabilistic mode
-  configured via `hparam.small`/`hparam.large` model names [source: Phase 0 output:
-  `[HybridLLMRouter] Mode=probabilistic, Small='qwen2.5-7b-instruct',
-  Large='mixtral-8x22b-instruct-v0.1'`].
+- **Algorithm:** Hybrid LLM routing (README cites arXiv:2404.14618, ICLR 2024) — probabilistic mode.
+  **Correction (Phase 2, supersedes the Phase 1 entry below):** `small`/`large` are **not** static
+  YAML config values. `_resolve_small_large()` (`llmrouter/models/hybrid_llm/router.py:71-90`)
+  computes them dynamically at construction time by parsing `size` strings from every candidate in
+  `llm_data` and picking the min/max by parsed size — there is no `hparam.small`/`hparam.large`
+  YAML key at all. Phase 1's original entry (below, preserved for the record) inferred these were
+  config values from the printed log line alone, without reading `_resolve_small_large`'s actual
+  implementation.
 - **Training Flow:** `_create_training_dataset` (`llmrouter/models/hybrid_llm/router.py:119`) does
   `pivot.dropna(subset=[small, large])` against the routing data to build a training set of
   (query, small-model-performance, large-model-performance) rows.
-- **Inference Flow:** Not reached in either phase for this default config — see Limitations.
+- **Inference Flow:** Standard `route_single`/`route_batch` once trained — not separately verified
+  in Phase 1 (blocked upstream by the training-time crash); training now succeeds in Phase 2 (see
+  Limitations), inference was not separately re-verified this phase.
 - **Inputs:** Two named candidate models' performance columns in the routing data.
 - **Outputs:** Trained threshold/probability model; at inference, a binary choice between the two
   configured models.
-- **Configuration:** `configs/model_config_{train,test}/hybrid_llm.yaml` — `hparam.small`,
-  `hparam.large`.
+- **Configuration:** `configs/model_config_{train,test}/hybrid_llm.yaml` — no `hparam.small`/
+  `hparam.large` keys exist (see Algorithm correction above); `small`/`large` are derived from
+  `data_path.llm_data`.
 - **Dependencies:** `pandas` (the `pivot`/`dropna` operations).
 - **Complexity:** Not assessed beyond the data-prep step.
 - **Advantages:** **[inference]** Simpler than a full multi-way classifier when the real deployment
   choice is genuinely binary (e.g. "cheap model" vs. "expensive model").
-- **Limitations:** **Verified broken — a real bug, source-confirmed this session.** The shipped
-  default config's `hparam.large = 'mixtral-8x22b-instruct-v0.1'`, but that exact model name is not
-  a column in `data/example_data/routing_data/default_routing_train_data.jsonl`, so
-  `pivot.dropna(subset=[small, large])` raises `KeyError:
-  ['mixtral-8x22b-instruct-v0.1']` (Phase 0 traceback; root cause is a config/data mismatch, not a
-  logic bug in the router itself — the router code is correct, the shipped example config
-  references a model the shipped example dataset doesn't have).
-- **Potential Improvements:** Either fix the example config to reference a model actually present
-  in `default_routing_train_data.jsonl`, or fail with a clearer error naming the mismatch instead
-  of a raw pandas `KeyError`.
+- **Limitations:** **Fixed in Phase 2** (was verified broken in Phase 0/1). **Corrected root
+  cause**: `_resolve_small_large()` picked the largest-by-size candidate from the *full* `llm_data`
+  pool (`mixtral-8x22b-instruct-v0.1`) without checking whether that candidate actually has any
+  recorded performance rows in `routing_data_train` — it doesn't in the shipped example dataset, so
+  `pivot.dropna(subset=[small, large])` raised `KeyError: ['mixtral-8x22b-instruct-v0.1']`. This is
+  **not** a config/data mismatch as Phase 1 concluded (there was no config value to mismatch) — it's
+  a router logic gap: model selection never cross-checked data availability. Fixed by restricting
+  the small/large candidate pool to models present in `routing_data_train` before picking the
+  min/max by size (falls back to the unfiltered pool if that leaves fewer than 2 candidates, so
+  configs that don't hit this edge case are unaffected). See `phase2_completion_report.md` for the
+  fix commit.
+- **Potential Improvements:** Addressed by the Phase 2 fix. Remaining: `_resolve_small_large`
+  raising a clearer error (naming which candidates were excluded and why) instead of silently
+  falling back would help future debugging if the filtered pool ever drops below 2 models.
+
+---
+
+**Phase 1 original entry (preserved for the record — see Algorithm/Limitations corrections above):**
+Phase 1 stated the algorithm was "configured via `hparam.small`/`hparam.large` model names" and
+that the bug's root cause was "the shipped default config's `hparam.large =
+'mixtral-8x22b-instruct-v0.1'`... a config/data mismatch, not a logic bug in the router itself."
+Phase 2's deeper read of `_resolve_small_large()` found no such config keys exist — the original
+inference was reasonable given only the printed log line and traceback were available in Phase 1,
+but it was incorrect once the actual source was read.
 
 ### graphrouter (`GraphRouter` / `GraphTrainer`)
 
@@ -416,26 +454,38 @@ attempted" means neither phase exercised it (documented from source only).
 - **Algorithm:** GMTRouter (README cites arXiv:2511.08590) — HeteroGNN with 5 node types (User,
   Session, Query, LLM, Response) and 21 edge types, plus a cross-attention `PreferencePredictor`
   [source: `llmrouter/models/gmtrouter/router.py:1-40`, module + class docstrings].
-- **Training Flow / Inference Flow:** Never reached — construction itself fails.
+- **Training Flow / Inference Flow:** Construction now succeeds (Phase 2 fix — see Limitations).
+  Training reaches a separate, **pre-existing and distinct** data-availability error ("Training
+  data not found at ./data/mt_bench/training_set.jsonl") — this is not the constructor bug and is
+  out of Phase 2's scope (only Phase-1-verified issues were fixed; this data-file gap was not
+  verified in Phase 1). `router.py`'s own `_load_pretrained_model`'s `model_checkpoint_path` also
+  uses a separate, unresolved (CWD-relative, not project-root-relative) path mechanism, discovered
+  during the Phase 2 fix but **not fixed**, since it's a different mechanism than the
+  Phase-1-verified `project_root` off-by-one bug (see `configuration_system.md`) — flagged for a
+  future phase.
 - **Inputs:** A special JSONL conversation format with per-turn embeddings (documented in the
   class docstring, `router.py:33-50`) — **[inference]** this format is richer than the flat
   query/routing-data format every other router uses, since it needs multi-turn user history.
-- **Outputs:** N/A — not reached.
+- **Outputs:** N/A at inference — training does not yet complete against the example environment
+  (see Training Flow above).
 - **Configuration:** `configs/model_config_train/gmtrouter.yaml`.
 - **Dependencies:** `torch-geometric`.
 - **Complexity:** Not assessed.
 - **Advantages:** **[inference]** Only router in this repo designed around genuine
   cross-session personalization rather than a single query — matches its being grouped as a
   "Personalized Router" in the README's router table (alongside `personalizedrouter`).
-- **Limitations:** **Verified broken — a real bug, source-confirmed this session and independently
-  confirmed against Phase 0's traceback.** `GMTRouter.__init__` (`router.py:54-61`) calls
-  `super().__init__(yaml_path=yaml_path)` without passing `model=`, and `MetaRouter.__init__`
-  requires `model` as a non-defaulted positional argument (`meta_router.py:26`) — this raises
-  `TypeError: MetaRouter.__init__() missing 1 required positional argument: 'model'` on every
-  construction attempt, regardless of config or data. Full trace in `class_relationships.md`.
-- **Potential Improvements:** One-line fix: construct the underlying `nn.Module` (likely
-  `GMTRouterModel`, already imported at `router.py:21`) and pass it as `model=` to
-  `super().__init__()`, matching every other router's pattern.
+- **Limitations:** **Fixed in Phase 2** (was verified broken in Phase 0/1). `GMTRouter.__init__`
+  (`router.py:54-61`, pre-fix) called `super().__init__(yaml_path=yaml_path)` without passing
+  `model=`, and `MetaRouter.__init__` requires `model` as a non-defaulted positional argument
+  (`meta_router.py:26`) — this raised `TypeError: MetaRouter.__init__() missing 1 required
+  positional argument: 'model'` on every construction attempt. Fixed by passing a placeholder
+  `nn.Identity()` as `model=` (the real `GMTRouterModel` is built later, once graph data is
+  available — matching the same lazy-model pattern `TSRouter` already uses in this codebase, not a
+  new pattern invented for this fix). See Training Flow above for the separate, unfixed
+  data-availability gap this surfaced.
+- **Potential Improvements:** Fix the CWD-relative `model_checkpoint_path` in
+  `_load_pretrained_model` (flagged, not fixed, per above) and document/provide the
+  `data/mt_bench/training_set.jsonl` data dependency.
 
 ### personalizedrouter (`PersonalizedRouter` / `PersonalizedRouterTrainer`)
 
@@ -502,13 +552,13 @@ attempted" means neither phase exercised it (documented from source only).
 - **Dependencies:** Same embedding stack as `knnrouter`, presumably — **[inference]**.
 - **Complexity:** Not assessed.
 - **Advantages:** Not assessed.
-- **Limitations:** **Loading-path bug, verified this session and in Phase 0** — see
-  `plugin_architecture.md`'s "Known Gap." `from llmrouter.models import KNNMultiRoundRouter` fails
-  with `ImportError` (not exported from `llmrouter/models/__init__.py`), even though `llmrouter
-  infer --router knnmultiroundrouter` works fine via the CLI's direct-submodule-import path. This
-  also breaks `pytest tests/` collection for the router's own test files.
-- **Potential Improvements:** Add the missing export to `llmrouter/models/__init__.py`, matching
-  every correctly-exported router.
+- **Limitations:** **Loading-path bug, fixed in Phase 2** (was verified broken in Phase 0/1) — see
+  `plugin_architecture.md`'s "Known Gap." `from llmrouter.models import KNNMultiRoundRouter` used to
+  fail with `ImportError` (not exported from `llmrouter/models/__init__.py`), even though `llmrouter
+  infer --router knnmultiroundrouter` always worked via the CLI's direct-submodule-import path.
+  Fixed by adding the missing `try/except`-guarded export to `llmrouter/models/__init__.py`,
+  matching every other optional router's pattern.
+- **Potential Improvements:** Addressed by the Phase 2 fix.
 
 ### llmmultiroundrouter (`LLMMultiRoundRouter`, no trainer)
 
@@ -532,12 +582,13 @@ attempted" means neither phase exercised it (documented from source only).
   — not confirmed by reading this file specifically.
 - **Complexity:** Not assessed.
 - **Advantages:** Not assessed.
-- **Limitations:** Same import-path bug as `knnmultiroundrouter` (see `plugin_architecture.md`).
-  Additionally flagged here: at 691/672 LOC (file/class), this is the least-understood router in
-  this Phase 1 pass relative to its size — a strong candidate for a dedicated deep-dive before any
-  Phase 2 work touches it.
-- **Potential Improvements:** Same export fix as `knnmultiroundrouter`; recommend a follow-up
-  reading pass given its size.
+- **Limitations:** Same import-path bug as `knnmultiroundrouter`, **fixed in Phase 2** (see
+  `plugin_architecture.md`). Still flagged: at 691/672 LOC (file/class), this remains the
+  least-understood router relative to its size — Phase 2's fix only added its missing package
+  export and did not deep-read its internals, since that was out of Phase 2's approved scope
+  (stabilization/bug-fixing, not new investigation). Still a strong candidate for a dedicated
+  deep-dive in a future phase.
+- **Potential Improvements:** Export fix addressed. Deep-dive still recommended.
 
 ### router_r1 (`RouterR1`, no trainer)
 

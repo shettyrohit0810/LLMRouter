@@ -2,6 +2,7 @@ import os
 import torch
 from llmrouter.models.base_trainer import BaseTrainer
 from llmrouter.utils import save_model, load_model
+from llmrouter.utils.paths import resolve_model_path
 
 
 class HybridLLMTrainer(BaseTrainer):
@@ -16,9 +17,12 @@ class HybridLLMTrainer(BaseTrainer):
         self.query_embedding_list = router.query_embedding_list
         self.router_label_list = router.router_label_list
 
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        self.ini_model_path = os.path.join(project_root, router.cfg["model_path"]["ini_model_path"])
-        self.save_model_path = os.path.join(project_root, router.cfg["model_path"]["save_model_path"])
+        self.ini_model_path = resolve_model_path(
+            router.cfg["model_path"]["ini_model_path"], for_saving=False
+        )
+        self.save_model_path = resolve_model_path(
+            router.cfg["model_path"]["save_model_path"], for_saving=True
+        )
 
         self.model = router.mlp_model
         print(f"[HybridLLMTrainer] Initialized. Mode={router.router_mode}")

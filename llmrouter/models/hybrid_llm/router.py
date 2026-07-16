@@ -8,6 +8,7 @@ import copy
 from sklearn.neural_network import MLPRegressor
 from llmrouter.models.meta_router import MetaRouter
 from llmrouter.utils import load_model, get_longformer_embedding, call_api, generate_task_query, calculate_task_performance
+from llmrouter.utils.paths import resolve_model_path
 from llmrouter.models.largest_llm import parse_size
 
 
@@ -78,6 +79,24 @@ class HybridLLMRouter(MetaRouter):
             if isinstance(info.get("size", ""), str)
             and info["size"].upper().endswith("B")
         ]
+
+        # Further restrict to models that actually have recorded routing/
+        # performance data. A model present in llm_data (the full candidate
+        # pool) but never queried in routing_data_train has no performance
+        # rows, which crashes the later dropna() step in
+        # _create_training_dataset (this was the Phase 1-verified bug: the
+        # default config's llm_data includes mixtral-8x22b-instruct-v0.1 as
+        # the largest-by-size candidate, but the example routing data never
+        # recorded any queries against it). Falls back to the unfiltered
+        # list if routing data isn't available or doesn't leave enough
+        # overlapping candidates, to avoid changing behavior for configs
+        # that don't hit this edge case.
+        routing_df = getattr(self, "routing_data_train", None)
+        if routing_df is not None and "model_name" in getattr(routing_df, "columns", []):
+            models_with_data = set(routing_df["model_name"].unique())
+            available_with_data = [m for m in available if m in models_with_data]
+            if len(available_with_data) >= 2:
+                available = available_with_data
 
         if len(available) < 2:
             raise ValueError("[HybridLLMRouter] Need at least 2 models (size ends with B).")
@@ -175,8 +194,9 @@ class HybridLLMRouter(MetaRouter):
     # Route a single query
     # ==============================================================
     def route_single(self, query: Dict[str, Any]) -> Dict[str, Any]:
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        load_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         self.mlp_model = load_model(load_path)
 
         emb = [get_longformer_embedding(query["query"]).numpy()]
@@ -226,8 +246,9 @@ class HybridLLMRouter(MetaRouter):
                     - "task_performance": evaluation score (0.0-1.0) if ground truth available
                     - "success": whether the API call succeeded
         """
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        load_path = os.path.join(project_root, self.cfg["model_path"]["load_model_path"])
+        load_path = resolve_model_path(
+            self.cfg["model_path"]["load_model_path"], for_saving=False
+        )
         self.mlp_model = load_model(load_path)
 
         # Determine which data to use
