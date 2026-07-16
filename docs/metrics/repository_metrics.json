@@ -1,0 +1,245 @@
+{
+  "repo_root": "/Users/shettyrohit0810/dev/LLMRouter",
+  "totals": {
+    "total_source_files": 273,
+    "source_extensions_counted": [
+      ".md",
+      ".py",
+      ".sh",
+      ".toml",
+      ".yaml",
+      ".yml"
+    ]
+  },
+  "python_analysis": {
+    "total_python_files": 177,
+    "total_lines_of_code": 35261,
+    "total_classes": 127,
+    "total_functions": 850,
+    "total_methods": 428,
+    "total_free_functions": 422,
+    "largest_modules": [
+      {
+        "file": "llmrouter/models/automix/data_pipeline.py",
+        "loc": 1087
+      },
+      {
+        "file": "llmrouter/cli/router_chat.py",
+        "loc": 1066
+      },
+      {
+        "file": "openclaw_router/server.py",
+        "loc": 873
+      },
+      {
+        "file": "ComfyUI/nodes.py",
+        "loc": 855
+      },
+      {
+        "file": "llmrouter/data/data_generation.py",
+        "loc": 742
+      },
+      {
+        "file": "llmrouter/utils/evaluation.py",
+        "loc": 709
+      },
+      {
+        "file": "llmrouter/cli/router_inference.py",
+        "loc": 703
+      },
+      {
+        "file": "llmrouter/models/llmmultiroundrouter/router.py",
+        "loc": 691
+      },
+      {
+        "file": "llmrouter/models/automix/router.py",
+        "loc": 687
+      },
+      {
+        "file": "llmrouter/data/api_calling_evaluation.py",
+        "loc": 687
+      }
+    ],
+    "largest_classes": [
+      {
+        "class": "llmrouter/models/llmmultiroundrouter/router.py:LLMMultiRoundRouter",
+        "loc": 672
+      },
+      {
+        "class": "llmrouter/models/automix/router.py:AutomixRouter",
+        "loc": 589
+      },
+      {
+        "class": "llmrouter/models/personalizedrouter/router.py:PersonalizedRouter",
+        "loc": 581
+      },
+      {
+        "class": "llmrouter/models/knnmultiroundrouter/router.py:KNNMultiRoundRouter",
+        "loc": 565
+      },
+      {
+        "class": "llmrouter/models/routerdc/router.py:DCRouter",
+        "loc": 554
+      },
+      {
+        "class": "llmrouter/models/graphrouter/router.py:GraphRouter",
+        "loc": 531
+      },
+      {
+        "class": "llmrouter/models/gmtrouter/trainer.py:GMTRouterTrainer",
+        "loc": 398
+      },
+      {
+        "class": "llmrouter/models/automix/model.py:AutomixModel",
+        "loc": 389
+      },
+      {
+        "class": "llmrouter/models/gmtrouter/data_loader.py:GMTRouterDataLoader",
+        "loc": 380
+      },
+      {
+        "class": "llmrouter/models/hybrid_llm/router.py:HybridLLMRouter",
+        "loc": 341
+      }
+    ],
+    "largest_functions": [
+      {
+        "function": "openclaw_router/server.py:create_app",
+        "loc": 402
+      },
+      {
+        "function": "llmrouter/models/routerdc/router.py:route_batch",
+        "loc": 334
+      },
+      {
+        "function": "llmrouter/cli/router_main.py:create_parser",
+        "loc": 326
+      },
+      {
+        "function": "llmrouter/data/data_generation.py:get_n_samples",
+        "loc": 325
+      },
+      {
+        "function": "llmrouter/data/data_generation.py:generate_query_data",
+        "loc": 252
+      },
+      {
+        "function": "llmrouter/models/automix/router.py:_prepare_data",
+        "loc": 242
+      },
+      {
+        "function": "openclaw_router/server.py:chat_completions",
+        "loc": 210
+      },
+      {
+        "function": "llmrouter/models/graphrouter/router.py:route_batch",
+        "loc": 206
+      },
+      {
+        "function": "llmrouter/cli/router_inference.py:infer_query",
+        "loc": 187
+      },
+      {
+        "function": "llmrouter/utils/data_processing.py:process_unified_embeddings_and_routing",
+        "loc": 180
+      }
+    ],
+    "parse_errors": []
+  },
+  "external_dependencies": {
+    "base": [
+      "datasets>=2.14",
+      "fastapi",
+      "gradio>=4.0",
+      "httpx",
+      "litellm>=1.0",
+      "numpy>=1.21",
+      "pandas>=1.5",
+      "peft>=0.7",
+      "protobuf>=3.20",
+      "pydantic>=2.0",
+      "pyyaml>=6.0",
+      "scikit-learn>=1.2",
+      "scipy>=1.10",
+      "sentencepiece>=0.1.99",
+      "torch-geometric>=2.3",
+      "torch>=2.0",
+      "tqdm>=4.65",
+      "transformers>=4.40",
+      "uvicorn",
+      "websockets"
+    ],
+    "optional": {
+      "router-r1": [
+        "vllm==0.6.3",
+        "torch==2.4.0",
+        "openai>=1.0"
+      ],
+      "all": [
+        "vllm==0.6.3",
+        "torch==2.4.0",
+        "openai>=1.0"
+      ]
+    }
+  },
+  "routers": {
+    "builtin_router_packages": [
+      "automix",
+      "causallm_router",
+      "elorouter",
+      "gmtrouter",
+      "graphrouter",
+      "hybrid_llm",
+      "knnmultiroundrouter",
+      "knnrouter",
+      "largest_llm",
+      "llmmultiroundrouter",
+      "mfrouter",
+      "mlprouter",
+      "personalizedrouter",
+      "router_r1",
+      "routerdc",
+      "smallest_llm",
+      "svmrouter",
+      "tsrouter"
+    ],
+    "builtin_router_count": 18,
+    "plugin_example_routers": [
+      "randomrouter",
+      "thresholdrouter"
+    ],
+    "plugin_example_router_count": 2,
+    "total_router_implementations": 20
+  },
+  "cli": {
+    "cli_command_count": 6,
+    "cli_commands": [
+      "train",
+      "infer",
+      "chat",
+      "list-routers",
+      "version",
+      "serve"
+    ]
+  },
+  "configs": {
+    "configs_dir_yaml_count": 32,
+    "custom_router_config_count": 1,
+    "total_config_count": 33
+  },
+  "tests": {
+    "pytest_collectible_test_functions": 8,
+    "pytest_collectible_files": [
+      "tests/test_plugin_system.py",
+      "tests/test_openclaw_http_tool_calls.py"
+    ],
+    "standalone_verification_scripts": 29,
+    "standalone_script_dirs": [
+      "tests/train_test",
+      "tests/inference_test"
+    ],
+    "other_top_level_test_files": [
+      "tests/test_websocket.py"
+    ]
+  }
+}
