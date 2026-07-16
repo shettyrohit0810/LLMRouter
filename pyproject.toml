@@ -72,3 +72,16 @@ include-package-data = true
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["llmrouter*", "openclaw_router*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: fast, isolated tests with no external dependencies",
+    "integration: end-to-end router train/infer tests using example data",
+    "regression: tests pinned to a specific previously-fixed bug",
+    "gpu: requires a CUDA-capable GPU",
+    "external_api: requires live API credentials (API_KEYS)",
+    "gated_model: requires authenticated access to a gated HuggingFace model",
+    "external_repository: requires an external sibling repository not vendored here",
+    "manual: not yet automated -- requires manual verification",
+]
