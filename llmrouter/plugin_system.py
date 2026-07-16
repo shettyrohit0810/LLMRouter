@@ -258,6 +258,17 @@ class PluginRegistry:
         """
         Register discovered routers into a target registry dictionary.
 
+        Note: neither llmrouter/cli/router_inference.py's ROUTER_REGISTRY nor
+        router_train.py's ROUTER_TRAINER_REGISTRY use this method -- each has
+        its own inline merge loop with different semantics (ROUTER_REGISTRY
+        always wants a bare router class; ROUTER_TRAINER_REGISTRY wants a
+        tuple only when a trainer exists and otherwise routes the router to
+        UNSUPPORTED_ROUTERS instead). This method's bare-class-vs-tuple
+        behavior below matches neither exactly (investigated in Phase 2,
+        see docs/architecture/plugin_architecture.md's corrected
+        recommendation) -- verify against both call sites' actual behavior
+        before using this method for a new one.
+
         Args:
             target_dict: Dictionary to register routers into
         """

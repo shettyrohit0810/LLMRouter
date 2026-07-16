@@ -183,9 +183,24 @@ here rather than split across two unrelated docs.
 
 - Route `KNNMultiRoundRouter`/`LLMMultiRoundRouter` through `llmrouter/models/__init__.py` (guarded
   by `try/except` like the other optional routers) so there's exactly one loading path for every
-  built-in router, matching the other 18.
-- Have `router_inference.py` call `PluginRegistry.register_to_dict()` instead of re-implementing
-  the same merge loop inline — pure DRY cleanup, no behavior change.
+  built-in router, matching the other 18. **Fixed in Phase 2.**
+- ~~Have `router_inference.py` call `PluginRegistry.register_to_dict()` instead of re-implementing
+  the same merge loop inline — pure DRY cleanup, no behavior change.~~ **Correction (Phase 2): this
+  recommendation was wrong.** Investigation (Milestone 3, characterization tests in
+  `tests/unit/test_plugin_registry_merge.py`) found `register_to_dict()`'s semantics don't actually
+  match either real consumer: it stores a bare router class when a plugin has no trainer and a
+  `(router_class, trainer_class)` tuple when it does, but `router_inference.py`'s `ROUTER_REGISTRY`
+  always wants a bare class regardless of trainer presence, while `router_train.py`'s
+  `ROUTER_TRAINER_REGISTRY` wants a tuple only when a trainer exists and otherwise routes the
+  router into a *different* dict (`UNSUPPORTED_ROUTERS`) entirely, not into itself as a bare class.
+  Neither inline loop is actually replaceable by `register_to_dict()` without changing behavior.
+  Phase 1's "pure DRY cleanup, no behavior change" characterization was incorrect — it was a
+  reasonable-looking suggestion made without tracing `register_to_dict()`'s actual body against
+  both call sites' actual registry semantics. Both inline loops are left as-is; `register_to_dict()`
+  itself appears to be unused dead code in its current form (matches neither consumer), which is a
+  separate, smaller finding for a future phase to consider (fix its semantics to be configurable,
+  or remove it) rather than something Phase 2 changes, since neither action was part of this
+  phase's approved scope.
 - Preserve and optionally log the original exception in the `try/except Exception` import guards
   (e.g. `except Exception as e: GraphRouter = None; _GRAPH_IMPORT_ERROR = e`) so a user can
   diagnose *why* an optional router didn't load without re-running the import by hand.

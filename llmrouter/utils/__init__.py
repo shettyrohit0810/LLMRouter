@@ -38,6 +38,7 @@ from .constants import TASK_DESCRIPTIONS, TASK_CATEGORIES, API_KEYS, HF_TOKEN, C
 from .setup import setup_environment
 from .api_calling import call_api
 from .router_helpers import format_api_request_with_task
+from .model_size import parse_size
 
 # Import evaluation functions from evaluation.py (optional deps)
 try:
