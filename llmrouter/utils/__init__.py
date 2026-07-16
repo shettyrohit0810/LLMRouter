@@ -81,5 +81,6 @@ __all__ = ["load_csv",
     'TASK_DESCRIPTIONS', 'TASK_CATEGORIES', 'API_KEYS', 'HF_TOKEN', 'CASE_NUM',
     'setup_environment',
     'f1_score', 'exact_match_score', 'get_bert_score', 'evaluate_code', 'cem_score', 'calculate_task_performance',
-    'call_api', 'format_api_request_with_task'
+    'call_api', 'format_api_request_with_task',
+    'save_model', 'load_model', 'parse_size',
 ]

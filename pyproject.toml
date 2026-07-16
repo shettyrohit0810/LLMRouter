@@ -60,6 +60,8 @@ classifiers = [
 router-r1 = ["vllm==0.6.3", "torch==2.4.0", "openai>=1.0"]
 # All optional dependencies
 all = ["vllm==0.6.3", "torch==2.4.0", "openai>=1.0"]
+# Development tooling (lint/format/type-check) -- not required at runtime
+dev = ["ruff>=0.6", "mypy>=1.10", "pytest"]
 
 [project.scripts]
 llmrouter = "llmrouter.cli.router_main:main"
@@ -85,3 +87,22 @@ markers = [
     "external_repository: requires an external sibling repository not vendored here",
     "manual: not yet automated -- requires manual verification",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Conservative to start -- this is an existing codebase with its own style,
+# not a greenfield project. Expand in a future phase once the codebase has
+# adapted, rather than enabling everything at once.
+select = ["E", "F", "W"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+# Lenient: this codebase has near-zero existing type hints. Full strict
+# mode is out of scope for a stabilization phase -- report mode only,
+# fixing what's touched, not a full-codebase type-hint retrofit.
+check_untyped_defs = false
+disallow_untyped_defs = false

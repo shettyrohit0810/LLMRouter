@@ -4,7 +4,7 @@ environment or haven't been exercised yet -- per the capability-based
 testing strategy, nothing is silently omitted. Every skip states the exact
 reason. See docs/testing/test_matrix.md for the full breakdown.
 """
-import os
+
 
 import pytest
 

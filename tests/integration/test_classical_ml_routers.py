@@ -4,6 +4,7 @@ against the real example data, then confirm inference returns a routed
 model name. Each of these was confirmed working in Phase 0/1 and trains in
 single-digit seconds on CPU.
 """
+
 import pytest
 
 

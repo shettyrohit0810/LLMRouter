@@ -7,6 +7,7 @@ explicit device= (the CLI always passes one explicitly via get_device()).
 Fixed for consistency; this test locks down the corrected default so it
 doesn't silently drift back.
 """
+
 import inspect
 
 

@@ -12,6 +12,7 @@ rather than fixed (per this phase's scope rules); this test uses the train
 config (which does have `hparam`) for both training and inference-side
 construction to route around it rather than touching the example config.
 """
+
 import pytest
 
 

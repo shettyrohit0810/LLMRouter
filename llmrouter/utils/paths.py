@@ -4,6 +4,7 @@ Introduced in Phase 2 to replace 11 independently-duplicated,
 off-by-one-buggy `project_root` computations (see
 docs/architecture/configuration_system.md for the full trace).
 """
+
 import os
 import shutil
 import sys
@@ -76,7 +77,9 @@ def resolve_model_path(relative_path: str, for_saving: bool) -> str:
         return canonical_path
 
     migration_disabled = os.environ.get(_LEGACY_MIGRATION_DISABLED_ENV, "").lower() in (
-        "1", "true", "yes",
+        "1",
+        "true",
+        "yes",
     )
     if migration_disabled:
         _emit_deprecation(

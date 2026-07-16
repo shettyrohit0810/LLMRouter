@@ -12,6 +12,7 @@ def repo_root():
 def train_config(repo_root):
     def _get(router_name):
         return os.path.join(repo_root, "configs", "model_config_train", f"{router_name}.yaml")
+
     return _get
 
 
@@ -19,4 +20,5 @@ def train_config(repo_root):
 def test_config(repo_root):
     def _get(router_name):
         return os.path.join(repo_root, "configs", "model_config_test", f"{router_name}.yaml")
+
     return _get

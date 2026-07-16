@@ -3,7 +3,9 @@ import os
 
 CONFIG = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "configs", "model_config_train", "hybrid_llm.yaml",
+    "configs",
+    "model_config_train",
+    "hybrid_llm.yaml",
 )
 
 

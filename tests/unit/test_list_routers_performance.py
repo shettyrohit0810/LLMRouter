@@ -12,6 +12,7 @@ This is a generous regression-guard bound, not a strict performance SLA --
 CI/dev machines vary. It exists to catch a reintroduced module-level heavy
 import, not to enforce a specific speed target.
 """
+
 import subprocess
 import time
 

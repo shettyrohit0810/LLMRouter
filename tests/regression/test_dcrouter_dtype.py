@@ -6,7 +6,9 @@ import torch
 
 CONFIG = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "configs", "model_config_train", "dcrouter.yaml",
+    "configs",
+    "model_config_train",
+    "dcrouter.yaml",
 )
 
 
