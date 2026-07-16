@@ -11,6 +11,7 @@ from fastapi import APIRouter, FastAPI
 
 from backend.config import BackendConfig
 from backend.api.health.routes import router as health_router
+from backend.api.routers.management import router as management_router
 
 
 def create_app(config: BackendConfig | None = None) -> FastAPI:
@@ -27,9 +28,9 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     # /health once mounted below at the same exact path.
     app.include_router(health_router)
 
-    # Versioned management API. Empty until Milestone 4 populates it -- included
-    # here so the prefix and OpenAPI grouping exist from this milestone onward.
+    # Versioned management API.
     api_v1 = APIRouter(prefix="/api/v1")
+    api_v1.include_router(management_router)
     app.include_router(api_v1)
 
     # Mount the existing, unmodified OpenClaw Router app at root. Its own routes
