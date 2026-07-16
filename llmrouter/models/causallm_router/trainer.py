@@ -23,7 +23,7 @@ class CausalLMTrainer(BaseTrainer):
     - LoRA finetuning (recommended for efficiency)
     """
 
-    def __init__(self, router, optimizer=None, device="cuda"):
+    def __init__(self, router, optimizer=None, device="cpu"):
         """
         Initialize CausalLMTrainer.
 
