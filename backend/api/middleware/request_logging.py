@@ -1,5 +1,6 @@
 """Request-logging + timing middleware: assigns a request ID, times the
 request, and logs router/model selected when present in the response body."""
+
 import logging
 import time
 import uuid
@@ -27,6 +28,10 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         response.headers["X-Execution-Time"] = f"{elapsed:.4f}"
         logger.info(
             "%s %s -> %s (%.4fs) [request_id=%s]",
-            request.method, request.url.path, response.status_code, elapsed, request_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed,
+            request_id,
         )
         return response

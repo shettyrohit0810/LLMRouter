@@ -1,5 +1,6 @@
 """Centralized exception handlers -- every error response from /api/v1/*
 uses the same ErrorResponse shape and never includes a raw traceback."""
+
 import logging
 
 from fastapi import FastAPI, Request

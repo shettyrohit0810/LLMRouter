@@ -1,5 +1,6 @@
 """Thin read-only wrapper over the existing CLI registries -- no new
 router-discovery logic, just formatting for the API."""
+
 from typing import List
 
 from backend.api.schemas.routers import ModelInfo, RouterInfo

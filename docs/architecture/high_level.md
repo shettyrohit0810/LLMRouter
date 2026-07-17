@@ -90,6 +90,18 @@ implementation is retained for now, what's canonical, and the removal plan. The 
 the warning/documentation, not a behavior change to the deprecated module, per this phase's
 backward-compatibility constraint.
 
+## Phase 3 Addition: Production Backend
+
+As of Phase 3, a `backend/` package hosts a single FastAPI application (`backend/app.py`) that
+serves two API surfaces from one process/port: a new management API (`/api/v1/*`, wrapping the
+CLI's own functions — `load_router`, `route_query`, `infer_query`, `train_router` — rather than
+reimplementing them) and the existing `openclaw_router` OpenAI-compatible API (`/v1/*`), mounted
+unmodified via `app.mount()`. This does not change anything described above — the CLI, the 18
+routers, the plugin system, and both OpenClaw implementations are exactly as documented in this
+file; `backend/` is a new consumer sitting on top, not a replacement. Full detail: `docs/backend/architecture.md` (structure and rationale), `docs/backend/request_lifecycle.md`
+(sequence diagrams), `docs/api/README.md` (endpoint reference), `docs/deployment/docker.md`
+(containerization).
+
 ## How Subsystems Relate
 
 See `component_diagram.md` for the full per-directory breakdown and a Mermaid diagram of the

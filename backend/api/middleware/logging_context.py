@@ -2,6 +2,7 @@
 execution time, router/model selected, and errors/warnings threaded through
 via contextvars so nested calls (e.g. inside a background job) still log
 with the originating request ID when available."""
+
 import contextvars
 import json
 import logging

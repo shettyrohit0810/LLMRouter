@@ -1,4 +1,5 @@
 """Shared Pydantic models used across multiple endpoints."""
+
 from typing import Optional
 
 from pydantic import BaseModel, Field

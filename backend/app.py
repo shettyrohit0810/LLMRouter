@@ -7,6 +7,7 @@ Hosts two API surfaces under one deployable:
 openclaw_router is mounted as a sub-application, not reimplemented -- zero lines
 of openclaw_router/*.py change because of this backend's existence.
 """
+
 import logging
 from contextlib import asynccontextmanager
 

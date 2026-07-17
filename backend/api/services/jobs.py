@@ -7,6 +7,7 @@ JobStore is a Protocol specifically so Phase 4 can swap InMemoryJobStore for
 a Redis-backed one without any client-visible API change (see
 docs/migration/phase2_to_phase3.md).
 """
+
 import time
 import traceback
 import uuid

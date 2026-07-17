@@ -1,4 +1,5 @@
 """Backend application configuration."""
+
 import os
 from dataclasses import dataclass
 

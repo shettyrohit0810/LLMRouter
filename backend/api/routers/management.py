@@ -1,6 +1,7 @@
 """Management API endpoints -- every handler here is a thin wrapper calling
 existing llmrouter functions. No routing, training, or evaluation logic is
 implemented in this module."""
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
 from backend.api.schemas.benchmark import (
@@ -62,9 +63,6 @@ async def infer(request: InferRequest):
 async def train(request: TrainRequest, background_tasks: BackgroundTasks):
     from llmrouter.cli.router_train import train_router
 
-    manager = get_job_manager()
-    job = manager.submit("train", lambda: None)
-
     def _run():
         train_router(
             router_name=request.router,
@@ -74,6 +72,8 @@ async def train(request: TrainRequest, background_tasks: BackgroundTasks):
         )
         return {"router": request.router, "config_path": request.config_path}
 
+    manager = get_job_manager()
+    job = manager.submit("train", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
     return TrainAcceptedResponse(job_id=job.job_id)
 
@@ -82,14 +82,13 @@ async def train(request: TrainRequest, background_tasks: BackgroundTasks):
 async def benchmark(request: BenchmarkRequest, background_tasks: BackgroundTasks):
     from backend.api.services.benchmark import run_benchmark
 
-    manager = get_job_manager()
-    job = manager.submit("benchmark", lambda: None)
-
     def _run():
         return run_benchmark(
             request.router, request.config_path, request.dataset, request.sample_size
         ).model_dump()
 
+    manager = get_job_manager()
+    job = manager.submit("benchmark", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
     return BenchmarkResponse(job_id=job.job_id)
 
@@ -98,17 +97,14 @@ async def benchmark(request: BenchmarkRequest, background_tasks: BackgroundTasks
 async def benchmark_compare(request: BenchmarkCompareRequest, background_tasks: BackgroundTasks):
     from backend.api.services.benchmark import run_benchmark_compare
 
-    manager = get_job_manager()
-    job = manager.submit("benchmark_compare", lambda: None)
-
     def _run():
-        results = run_benchmark_compare(
-            request.config_paths, request.dataset, request.sample_size
-        )
+        results = run_benchmark_compare(request.config_paths, request.dataset, request.sample_size)
         return BenchmarkCompareResult(
             leaderboard=results, ranking=[r.router for r in results]
         ).model_dump()
 
+    manager = get_job_manager()
+    job = manager.submit("benchmark_compare", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
     return BenchmarkResponse(job_id=job.job_id)
 
@@ -132,10 +128,11 @@ async def list_jobs(limit: int = 50):
 async def metrics():
     """Repository/runtime metrics -- reuses scripts/repo_metrics.py's existing
     computation rather than reimplementing it."""
-    import sys
     import os
+    import sys
 
-    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    this_dir = os.path.dirname(os.path.abspath(__file__))
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(this_dir)))
     if repo_root not in sys.path:
         sys.path.insert(0, repo_root)
     from scripts.repo_metrics import build_metrics
