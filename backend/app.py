@@ -19,6 +19,7 @@ from backend.config import BackendConfig
 from backend.api.exceptions.handlers import register_exception_handlers
 from backend.api.health.routes import router as health_router
 from backend.api.middleware.logging_context import configure_logging
+from backend.api.middleware.rate_limit import RateLimitMiddleware
 from backend.api.middleware.request_logging import RequestLoggingMiddleware
 from backend.api.routers.api_keys import router as api_keys_router
 from backend.api.routers.auth import router as auth_router
@@ -50,12 +51,15 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     register_exception_handlers(app)
 
     # Middleware order: Starlette applies middleware in reverse of the order
-    # added (last added = outermost). RequestLoggingMiddleware is added last so
-    # it runs innermost, giving it the most accurate per-request timing; CORS
-    # is added first so it wraps everything (needed for browser preflight
+    # added (last added = outermost). RequestLoggingMiddleware is added first
+    # so it runs innermost, giving it the most accurate per-request timing.
+    # RateLimitMiddleware sits inside CORS (added before it) so a browser's
+    # OPTIONS preflight is handled by CORS and never consumes rate-limit
+    # quota; CORS is added last so it wraps everything (needed for preflight
     # requests to be handled before any other processing).
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(RateLimitMiddleware, config=config)
     app.add_middleware(
         CORSMiddleware,
         # No authentication/authorization is in scope for Phase 3 (explicitly
