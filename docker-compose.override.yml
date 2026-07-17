@@ -1,0 +1,16 @@
+# Auto-applied by `docker compose` alongside docker-compose.yml for local
+# development: mounts source for live-reload instead of relying on the
+# baked-in COPY layers, and enables uvicorn --reload.
+services:
+  backend:
+    volumes:
+      - ./llmrouter:/app/llmrouter
+      - ./openclaw_router:/app/openclaw_router
+      - ./custom_routers:/app/custom_routers
+      - ./custom_tasks:/app/custom_tasks
+      - ./backend:/app/backend
+      - ./scripts:/app/scripts
+      - ./configs:/app/configs
+    environment:
+      BACKEND_LOG_LEVEL: "debug"
+    command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
