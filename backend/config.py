@@ -40,6 +40,10 @@ class BackendConfig:
     github_oauth_client_secret: str | None = None
     github_oauth_redirect_uri: str | None = None
 
+    # Redis connection string. Defaults to the local dev container started
+    # for Milestone 5 (see docs/backend/caching.md).
+    redis_url: str = "redis://localhost:6380/0"
+
     @classmethod
     def from_env(cls) -> "BackendConfig":
         return cls(
@@ -65,4 +69,5 @@ class BackendConfig:
             github_oauth_client_id=os.environ.get("GITHUB_OAUTH_CLIENT_ID"),
             github_oauth_client_secret=os.environ.get("GITHUB_OAUTH_CLIENT_SECRET"),
             github_oauth_redirect_uri=os.environ.get("GITHUB_OAUTH_REDIRECT_URI"),
+            redis_url=os.environ.get("REDIS_URL", "redis://localhost:6380/0"),
         )

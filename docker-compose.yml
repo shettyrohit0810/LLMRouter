@@ -17,6 +17,20 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - llmrouter_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
   backend:
     build:
       context: .
@@ -30,6 +44,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     ports:
       - "${BACKEND_HOST_PORT:-8080}:8080"
     environment:
@@ -38,6 +54,7 @@ services:
       BACKEND_LOG_LEVEL: "info"
       BACKEND_OPENCLAW_CONFIG: "configs/openclaw_example.yaml"
       DATABASE_URL: "postgresql+psycopg2://${POSTGRES_USER:-llmrouter}:${POSTGRES_PASSWORD:-llmrouter_dev_password}@postgres:5432/${POSTGRES_DB:-llmrouter}"
+      REDIS_URL: "redis://redis:6379/0"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 30s
@@ -48,3 +65,4 @@ services:
 
 volumes:
   llmrouter_postgres_data:
+  llmrouter_redis_data:

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
-from backend.db.session import check_connection
+from backend.cache.client import check_connection as redis_check_connection
+from backend.db.session import check_connection as db_check_connection
 
 router = APIRouter(tags=["health"])
 
@@ -14,6 +15,8 @@ async def health():
     service is unreachable -- a behavior change from Phase 3's unconditional
     200, made deliberately so container orchestration health checks reflect
     real dependency state (see docs/migration/phase3_to_phase4.md)."""
-    if not check_connection():
+    if not db_check_connection():
         raise HTTPException(status_code=503, detail="database unreachable")
+    if not redis_check_connection():
+        raise HTTPException(status_code=503, detail="redis unreachable")
     return {"status": "ok"}

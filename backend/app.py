@@ -24,6 +24,7 @@ from backend.api.routers.api_keys import router as api_keys_router
 from backend.api.routers.auth import router as auth_router
 from backend.api.routers.management import router as management_router
 from backend.api.routers.organizations import router as organizations_router
+from backend.cache.client import init_redis
 from backend.db.session import init_engine
 
 
@@ -38,6 +39,7 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     config = config or BackendConfig.from_env()
     configure_logging(config.log_level)
     init_engine(config.database_url)
+    init_redis(config.redis_url)
 
     app = FastAPI(
         title="LLMRouter Backend",
