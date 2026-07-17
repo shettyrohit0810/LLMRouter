@@ -7,13 +7,26 @@ Hosts two API surfaces under one deployable:
 openclaw_router is mounted as a sub-application, not reimplemented -- zero lines
 of openclaw_router/*.py change because of this backend's existence.
 """
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from backend.config import BackendConfig
 from backend.api.exceptions.handlers import register_exception_handlers
 from backend.api.health.routes import router as health_router
 from backend.api.middleware.logging_context import configure_logging
+from backend.api.middleware.request_logging import RequestLoggingMiddleware
 from backend.api.routers.management import router as management_router
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    logging.getLogger("backend.lifecycle").info("Backend starting up")
+    yield
+    logging.getLogger("backend.lifecycle").info("Backend shutting down")
 
 
 def create_app(config: BackendConfig | None = None) -> FastAPI:
@@ -24,8 +37,26 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
         title="LLMRouter Backend",
         description="Production backend: management API + mounted OpenAI-compatible API",
         version="0.1.0",
+        lifespan=_lifespan,
     )
     register_exception_handlers(app)
+
+    # Middleware order: Starlette applies middleware in reverse of the order
+    # added (last added = outermost). RequestLoggingMiddleware is added last so
+    # it runs innermost, giving it the most accurate per-request timing; CORS
+    # is added first so it wraps everything (needed for browser preflight
+    # requests to be handled before any other processing).
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(
+        CORSMiddleware,
+        # No authentication/authorization is in scope for Phase 3 (explicitly
+        # deferred); CORS is left permissive to match that -- revisit
+        # alongside auth in a future phase, not silently tightened here.
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     # Register this backend's own routes FIRST -- Starlette checks routes in the
     # order they were added, so /health here wins over openclaw_router's own
