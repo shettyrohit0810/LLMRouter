@@ -16,8 +16,13 @@ def test_json_formatter_includes_request_id():
     token = request_id_var.set("abc-123")
     try:
         record = logging.LogRecord(
-            name="test.logging", level=logging.INFO, pathname=__file__, lineno=1,
-            msg="hello", args=(), exc_info=None,
+            name="test.logging",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg="hello",
+            args=(),
+            exc_info=None,
         )
         RequestContextFilter().filter(record)
         formatted = json.loads(formatter.format(record))

@@ -29,4 +29,4 @@ def test_unhandled_exception_never_leaks_traceback():
     assert response.status_code in (404, 500)
     body = response.json()
     assert "Traceback" not in str(body)
-    assert "File \"" not in str(body)
+    assert 'File "' not in str(body)

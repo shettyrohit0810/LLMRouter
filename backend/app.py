@@ -21,6 +21,7 @@ from backend.api.health.routes import router as health_router
 from backend.api.middleware.logging_context import configure_logging
 from backend.api.middleware.request_logging import RequestLoggingMiddleware
 from backend.api.routers.management import router as management_router
+from backend.db.session import init_engine
 
 
 @asynccontextmanager
@@ -33,6 +34,7 @@ async def _lifespan(app: FastAPI):
 def create_app(config: BackendConfig | None = None) -> FastAPI:
     config = config or BackendConfig.from_env()
     configure_logging(config.log_level)
+    init_engine(config.database_url)
 
     app = FastAPI(
         title="LLMRouter Backend",

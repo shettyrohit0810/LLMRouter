@@ -16,15 +16,28 @@ class _FakeRouter:
 def test_run_benchmark_scores_against_existing_routing_data(monkeypatch):
     df = pd.DataFrame(
         [
-            {"query": "q1", "model_name": "model_a", "performance": 1.0,
-             "response_time": 0.5, "token_num": 100, "task_name": "default"},
-            {"query": "q2", "model_name": "model_a", "performance": 0.0,
-             "response_time": 0.3, "token_num": 80, "task_name": "default"},
+            {
+                "query": "q1",
+                "model_name": "model_a",
+                "performance": 1.0,
+                "response_time": 0.5,
+                "token_num": 100,
+                "task_name": "default",
+            },
+            {
+                "query": "q2",
+                "model_name": "model_a",
+                "performance": 0.0,
+                "response_time": 0.3,
+                "token_num": 80,
+                "task_name": "default",
+            },
         ]
     )
     fake_router = _FakeRouter(df)
 
     import backend.api.services.benchmark as benchmark_module
+
     monkeypatch.setattr(
         benchmark_module, "_load_router_for_benchmark", lambda name, cfg: fake_router
     )

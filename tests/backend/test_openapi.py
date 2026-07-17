@@ -1,5 +1,6 @@
 """Confirms the unified OpenAPI schema covers every /api/v1/* + /health path,
 and that both Swagger and ReDoc serve."""
+
 from fastapi.testclient import TestClient
 
 from backend.app import create_app

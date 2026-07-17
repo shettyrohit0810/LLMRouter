@@ -36,6 +36,7 @@ COPY backend/ backend/
 COPY scripts/ scripts/
 COPY configs/ configs/
 COPY data/ data/
+COPY alembic.ini alembic.ini
 
 ENV PYTHONPATH=/app
 ENV BACKEND_HOST=0.0.0.0
