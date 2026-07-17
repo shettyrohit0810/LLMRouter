@@ -4,16 +4,23 @@ Every long-running backend operation (training, benchmarking, and future
 work like embedding generation) goes through this same Job/JobStore/
 JobManager stack rather than being implemented ad hoc per endpoint. The
 JobStore is a Protocol specifically so Phase 4 can swap InMemoryJobStore for
-a Redis-backed one without any client-visible API change (see
-docs/migration/phase2_to_phase3.md).
+a persistent one without any client-visible API change (see
+docs/migration/phase2_to_phase3.md) -- Milestone 7 exercises that seam:
+PostgresJobStore is now the default (see get_job_manager()), backed by
+backend.db.models.jobs.JobRecord. InMemoryJobStore remains for fast unit
+tests that don't need a real database.
 """
 
 import time
 import traceback
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Protocol
+
+from backend.db.models.jobs import JobRecord
+from backend.db.session import session_scope
 
 
 class JobStatus(str, Enum):
@@ -83,6 +90,100 @@ class InMemoryJobStore:
         return sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)[:limit]
 
 
+def _to_datetime(epoch: Optional[float]) -> Optional[datetime]:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc) if epoch is not None else None
+
+
+def _to_epoch(dt: Optional[datetime]) -> Optional[float]:
+    return dt.timestamp() if dt is not None else None
+
+
+def _parse_job_id(job_id: str) -> Optional[uuid.UUID]:
+    """A job_id that isn't a valid UUID can't possibly match a row -- treat
+    it the same as "not found" (returning None) rather than letting
+    uuid.UUID() raise ValueError and turn a client's bad ID into a 500.
+    (This was a real gap: GET /api/v1/jobs/does-not-exist worked fine
+    against InMemoryJobStore's plain dict lookup, since any string is a
+    valid dict key, but crashed against PostgresJobStore before this
+    guard was added.)"""
+    try:
+        return uuid.UUID(job_id)
+    except ValueError:
+        return None
+
+
+def _job_from_record(record: Any) -> Job:
+    return Job(
+        job_id=str(record.id),
+        job_type=record.job_type,
+        status=JobStatus(record.status),
+        created_at=_to_epoch(record.created_at) or time.time(),
+        started_at=_to_epoch(record.started_at),
+        completed_at=_to_epoch(record.completed_at),
+        progress=record.progress,
+        result=record.result,
+        error=record.error,
+    )
+
+
+class PostgresJobStore:
+    """Persists jobs in the `jobs` table (backend.db.models.jobs.JobRecord)
+    instead of an in-memory dict -- a job's status/result/error survives a
+    process restart, and any process can see any job (not just the one that
+    submitted it).
+
+    Opens its own session per method call via session_scope() rather than
+    taking a Session parameter, because JobStore's Protocol doesn't thread
+    one through -- JobManager.run() executes via FastAPI BackgroundTasks,
+    after the request that submitted the job (and its DI-provided session)
+    has already completed.
+
+    `project_id`/`created_by`/`logs`/`retry_count` exist on JobRecord but
+    aren't populated here yet -- no endpoint currently has an authenticated
+    project context to attach a job to (Phase 3's /train, /benchmark,
+    /benchmark/compare remain unauthenticated, per
+    docs/migration/phase3_to_phase4.md's Migration Strategy), and Phase 4
+    adds no automatic retry policy. This keeps `Job`/`JobResponse` exactly
+    as they were in Phase 3 -- no client-visible change from this
+    migration."""
+
+    def create(self, job_type: str) -> Job:
+        with session_scope() as db:
+            record = JobRecord(job_type=job_type, status=JobStatus.QUEUED.value)
+            db.add(record)
+            db.flush()
+            db.refresh(record)
+            return _job_from_record(record)
+
+    def get(self, job_id: str) -> Optional[Job]:
+        parsed = _parse_job_id(job_id)
+        if parsed is None:
+            return None
+        with session_scope() as db:
+            record = db.get(JobRecord, parsed)
+            return _job_from_record(record) if record is not None else None
+
+    def update(self, job: Job) -> None:
+        parsed = _parse_job_id(job.job_id)
+        if parsed is None:
+            return
+        with session_scope() as db:
+            record = db.get(JobRecord, parsed)
+            if record is None:
+                return
+            record.status = job.status.value
+            record.progress = job.progress
+            record.result = job.result
+            record.error = job.error
+            record.started_at = _to_datetime(job.started_at)
+            record.completed_at = _to_datetime(job.completed_at)
+
+    def list(self, limit: int = 50) -> List[Job]:
+        with session_scope() as db:
+            records = db.query(JobRecord).order_by(JobRecord.created_at.desc()).limit(limit).all()
+            return [_job_from_record(r) for r in records]
+
+
 class JobManager:
     """Submits work through the JobStore rather than executing it directly --
     FastAPI route handlers call JobManager.submit(), never the JobStore or the
@@ -131,14 +232,16 @@ class JobManager:
         )
 
 
-# Module-level singleton -- one JobManager per process, matching the
-# single-deployable-unit architecture (no shared state across processes needed
-# since Phase 3 explicitly stays single-process/in-memory).
+# Module-level singleton -- one JobManager per process. Phase 3 wired this to
+# InMemoryJobStore; Milestone 7 switches the default to PostgresJobStore so
+# jobs survive a restart -- no other line in this module or in
+# backend/api/routers/management.py changes, since both implement the same
+# JobStore Protocol.
 _job_manager: Optional[JobManager] = None
 
 
 def get_job_manager() -> JobManager:
     global _job_manager
     if _job_manager is None:
-        _job_manager = JobManager(InMemoryJobStore())
+        _job_manager = JobManager(PostgresJobStore())
     return _job_manager
