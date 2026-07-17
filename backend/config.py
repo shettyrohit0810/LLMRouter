@@ -20,6 +20,26 @@ class BackendConfig:
         "postgresql+psycopg2://llmrouter:llmrouter_dev_password@localhost:5434/llmrouter"
     )
 
+    # JWT signing. The default is dev-only and MUST be overridden via
+    # JWT_SECRET_KEY in any shared/production environment -- there is no
+    # runtime check enforcing this (Phase 4 does not add a secrets-management
+    # system; see docs/deployment for that discussion), so it is a documented
+    # operational responsibility, not an automatic guardrail.
+    jwt_secret_key: str = "dev-only-insecure-secret-do-not-use-in-production"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_minutes: int = 15
+    refresh_token_ttl_days: int = 30
+
+    # OAuth (Google/GitHub). None disables that provider's endpoints returning
+    # a clear 501, the same "feature absent without config" pattern Phase 3
+    # used for LLM provider API keys.
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: str | None = None
+    github_oauth_redirect_uri: str | None = None
+
     @classmethod
     def from_env(cls) -> "BackendConfig":
         return cls(
@@ -33,4 +53,16 @@ class BackendConfig:
                 "DATABASE_URL",
                 "postgresql+psycopg2://llmrouter:llmrouter_dev_password@localhost:5434/llmrouter",
             ),
+            jwt_secret_key=os.environ.get(
+                "JWT_SECRET_KEY", "dev-only-insecure-secret-do-not-use-in-production"
+            ),
+            jwt_algorithm=os.environ.get("JWT_ALGORITHM", "HS256"),
+            access_token_ttl_minutes=int(os.environ.get("ACCESS_TOKEN_TTL_MINUTES", "15")),
+            refresh_token_ttl_days=int(os.environ.get("REFRESH_TOKEN_TTL_DAYS", "30")),
+            google_oauth_client_id=os.environ.get("GOOGLE_OAUTH_CLIENT_ID"),
+            google_oauth_client_secret=os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET"),
+            google_oauth_redirect_uri=os.environ.get("GOOGLE_OAUTH_REDIRECT_URI"),
+            github_oauth_client_id=os.environ.get("GITHUB_OAUTH_CLIENT_ID"),
+            github_oauth_client_secret=os.environ.get("GITHUB_OAUTH_CLIENT_SECRET"),
+            github_oauth_redirect_uri=os.environ.get("GITHUB_OAUTH_REDIRECT_URI"),
         )

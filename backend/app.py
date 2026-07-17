@@ -20,6 +20,8 @@ from backend.api.exceptions.handlers import register_exception_handlers
 from backend.api.health.routes import router as health_router
 from backend.api.middleware.logging_context import configure_logging
 from backend.api.middleware.request_logging import RequestLoggingMiddleware
+from backend.api.routers.api_keys import router as api_keys_router
+from backend.api.routers.auth import router as auth_router
 from backend.api.routers.management import router as management_router
 from backend.db.session import init_engine
 
@@ -69,6 +71,8 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     # Versioned management API.
     api_v1 = APIRouter(prefix="/api/v1")
     api_v1.include_router(management_router)
+    api_v1.include_router(auth_router)
+    api_v1.include_router(api_keys_router)
     app.include_router(api_v1)
 
     # Mount the existing, unmodified OpenClaw Router app at root. Its own routes
