@@ -42,13 +42,15 @@ one up from).
 | `experiment_type`, `router_name`, `duration_seconds`, `created_by` | Yes |
 | `metrics` (accuracy/latency/token-usage for benchmark; ranking for compare; success for infer) | Yes |
 | `metadata` (dataset/sample_size/device/temperature — whatever's request-specific) | Yes |
-| `router_version`, `model_version`, `cost_estimate` | **Always `None`** |
+| `router_version` | Populated for `train` as of Milestone 9 (the newly registered `RouterVersion.id`); `None` for other experiment types |
+| `model_version`, `cost_estimate` | **Always `None`** |
 
-`router_version`/`model_version`/`cost_estimate` stay `None` in Phase 4 — there is no
-version-tagging system (that's Milestone 9's Model Registry) or cost model wired up yet. Recording
-the columns now, always-`None` until those exist, avoids another migration later — the same
-"add the column before the feature that fills it" pattern Milestone 4 already used for
-`training_job_details.router_version_id`.
+**Update (Milestone 9):** `train`'s experiment now carries `router_version` — the ID of the
+`RouterVersion` row Milestone 9's registry created for that same training job (see
+`docs/backend/model_registry.md`). `model_version`/`cost_estimate` stay `None` — there is still no
+model-version-tagging system or cost model wired up. Recording the columns now, always-`None`
+until those exist, avoids another migration later — the same "add the column before the feature
+that fills it" pattern Milestone 4 already used for `training_job_details.router_version_id`.
 
 ## Reading Experiments
 

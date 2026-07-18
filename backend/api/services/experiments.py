@@ -3,12 +3,12 @@ benchmark_compare/infer, only when the caller resolved a project context
 (backend/api/dependencies/project_context.py) and asked for one via the
 request's `create_experiment` flag.
 
-`cost_estimate`, `router_version`, and `model_version` are always None as
-of Milestone 8 -- there is no cost model or version-tagging system wired up
-yet (Milestone 9's Model Registry and a future cost-estimation pass are
-what would populate them meaningfully). Recording them as columns now,
-always-None until then, avoids another migration once those exist -- the
-same "add the column before the feature that fills it" pattern Milestone 4
+`router_version` is populated by callers that have one (Milestone 9's
+train() handler, once it registers a RouterVersion); `cost_estimate` and
+`model_version` are still always None -- there is no cost model or
+model-version-tagging system wired up yet. Recording the columns now,
+always-None until those exist, avoids another migration later -- the same
+"add the column before the feature that fills it" pattern Milestone 4
 already used for training_job_details.router_version_id.
 """
 
@@ -28,6 +28,7 @@ def create_experiment(
     job_id: Optional[UUID],
     experiment_type: str,
     router_name: Optional[str] = None,
+    router_version: Optional[str] = None,
     metrics: Optional[Dict[str, Any]] = None,
     metadata: Optional[Dict[str, Any]] = None,
     duration_seconds: Optional[float] = None,
@@ -38,7 +39,7 @@ def create_experiment(
         job_id=job_id,
         experiment_type=experiment_type,
         router_name=router_name,
-        router_version=None,
+        router_version=router_version,
         model_version=None,
         metrics=metrics,
         metadata_=metadata,

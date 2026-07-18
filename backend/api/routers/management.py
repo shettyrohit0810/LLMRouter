@@ -2,10 +2,12 @@
 existing llmrouter functions. No routing, training, or evaluation logic is
 implemented in this module."""
 
+import logging
 import time
 import uuid
 from typing import Optional
 
+import yaml
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -20,11 +22,30 @@ from backend.api.schemas.inference import InferRequest, InferResponse, RouteRequ
 from backend.api.schemas.jobs import JobListResponse, JobResponse
 from backend.api.schemas.routers import ModelListResponse, RouterListResponse
 from backend.api.schemas.training import TrainAcceptedResponse, TrainRequest
-from backend.api.services import experiments, router_registry
+from backend.api.services import experiments, registry, router_registry
 from backend.api.services.jobs import get_job_manager
+from backend.db.models.jobs import TrainingJobDetail
 from backend.db.session import get_db, session_scope
 
+logger = logging.getLogger("backend.management")
+
 router = APIRouter(tags=["management"])
+
+
+def _read_save_model_path(config_path: str) -> Optional[str]:
+    """Every router's training config declares model_path.save_model_path
+    (verified across configs/model_config_train/*.yaml) -- read it from the
+    same config file already passed to train_router(), rather than
+    hardcoding a per-router checkpoint-path convention that would need to
+    special-case routers whose save path doesn't match the common
+    saved_models/<name>/<name>.<ext> pattern (e.g. causallm_router, which
+    saves to a bare directory)."""
+    try:
+        with open(config_path) as f:
+            config = yaml.safe_load(f)
+        return config.get("model_path", {}).get("save_model_path")
+    except (OSError, yaml.YAMLError):
+        return None
 
 
 @router.get("/routers", response_model=RouterListResponse)
@@ -72,18 +93,23 @@ def infer(
 
     experiment_id = None
     if request.create_experiment and project_context is not None:
-        experiment = experiments.create_experiment(
-            db,
-            project_id=project_context.project_id,
-            job_id=None,
-            experiment_type="infer",
-            router_name=request.router,
-            metrics={"success": result.get("success", False)},
-            metadata={"temperature": request.temperature, "max_tokens": request.max_tokens},
-            duration_seconds=duration,
-            created_by=project_context.user_id,
-        )
-        experiment_id = experiment.id
+        # Experiment tracking is auxiliary bookkeeping -- a failure here must
+        # never turn a successful inference call into an error response.
+        try:
+            experiment = experiments.create_experiment(
+                db,
+                project_id=project_context.project_id,
+                job_id=None,
+                experiment_type="infer",
+                router_name=request.router,
+                metrics={"success": result.get("success", False)},
+                metadata={"temperature": request.temperature, "max_tokens": request.max_tokens},
+                duration_seconds=duration,
+                created_by=project_context.user_id,
+            )
+            experiment_id = experiment.id
+        except Exception:
+            logger.exception("Failed to create experiment record for infer call")
 
     return InferResponse(
         **{k: v for k, v in result.items() if k in InferResponse.model_fields},
@@ -109,18 +135,54 @@ async def train(
         )
         duration = time.time() - start
 
+        # Both blocks below are auxiliary bookkeeping -- a failure in either
+        # must never turn a successful training run into a FAILED job. Each
+        # gets its own try/except rather than one wrapping both, so a
+        # registry failure doesn't also suppress a (successful) experiment
+        # record or vice versa.
+        router_version_id = None
+        checkpoint_path = _read_save_model_path(request.config_path)
+        if checkpoint_path is not None:
+            try:
+                with session_scope() as db:
+                    version = registry.register_router_version(
+                        db,
+                        router_name=request.router,
+                        version_label=f"train-{uuid.uuid4().hex[:8]}",
+                        checkpoint_path=checkpoint_path,
+                        training_job_id=uuid.UUID(job.job_id),
+                        project_id=project_context.project_id if project_context else None,
+                        metadata={"config_path": request.config_path, "device": request.device},
+                    )
+                    router_version_id = version.id
+                    db.add(
+                        TrainingJobDetail(
+                            job_id=uuid.UUID(job.job_id),
+                            router_name=request.router,
+                            config_path=request.config_path,
+                            device=request.device,
+                            router_version_id=router_version_id,
+                        )
+                    )
+            except Exception:
+                logger.exception("Failed to register router version/training job detail")
+
         if request.create_experiment and project_context is not None:
-            with session_scope() as db:
-                experiments.create_experiment(
-                    db,
-                    project_id=project_context.project_id,
-                    job_id=uuid.UUID(job.job_id),
-                    experiment_type="train",
-                    router_name=request.router,
-                    metadata={"device": request.device, "config_path": request.config_path},
-                    duration_seconds=duration,
-                    created_by=project_context.user_id,
-                )
+            try:
+                with session_scope() as db:
+                    experiments.create_experiment(
+                        db,
+                        project_id=project_context.project_id,
+                        job_id=uuid.UUID(job.job_id),
+                        experiment_type="train",
+                        router_name=request.router,
+                        router_version=str(router_version_id) if router_version_id else None,
+                        metadata={"device": request.device, "config_path": request.config_path},
+                        duration_seconds=duration,
+                        created_by=project_context.user_id,
+                    )
+            except Exception:
+                logger.exception("Failed to create experiment record for train job")
 
         return {"router": request.router, "config_path": request.config_path}
 
@@ -146,23 +208,26 @@ async def benchmark(
         duration = time.time() - start
 
         if request.create_experiment and project_context is not None:
-            with session_scope() as db:
-                experiments.create_experiment(
-                    db,
-                    project_id=project_context.project_id,
-                    job_id=uuid.UUID(job.job_id),
-                    experiment_type="benchmark",
-                    router_name=request.router,
-                    metrics={
-                        "accuracy": result.accuracy,
-                        "average_latency_seconds": result.average_latency_seconds,
-                        "average_token_usage": result.average_token_usage,
-                        "failures": result.failures,
-                    },
-                    metadata={"dataset": request.dataset, "sample_size": request.sample_size},
-                    duration_seconds=duration,
-                    created_by=project_context.user_id,
-                )
+            try:
+                with session_scope() as db:
+                    experiments.create_experiment(
+                        db,
+                        project_id=project_context.project_id,
+                        job_id=uuid.UUID(job.job_id),
+                        experiment_type="benchmark",
+                        router_name=request.router,
+                        metrics={
+                            "accuracy": result.accuracy,
+                            "average_latency_seconds": result.average_latency_seconds,
+                            "average_token_usage": result.average_token_usage,
+                            "failures": result.failures,
+                        },
+                        metadata={"dataset": request.dataset, "sample_size": request.sample_size},
+                        duration_seconds=duration,
+                        created_by=project_context.user_id,
+                    )
+            except Exception:
+                logger.exception("Failed to create experiment record for benchmark job")
 
         return result.model_dump()
 
@@ -187,17 +252,20 @@ async def benchmark_compare(
         duration = time.time() - start
 
         if request.create_experiment and project_context is not None:
-            with session_scope() as db:
-                experiments.create_experiment(
-                    db,
-                    project_id=project_context.project_id,
-                    job_id=uuid.UUID(job.job_id),
-                    experiment_type="benchmark_compare",
-                    metrics={"ranking": ranking},
-                    metadata={"routers": request.routers, "dataset": request.dataset},
-                    duration_seconds=duration,
-                    created_by=project_context.user_id,
-                )
+            try:
+                with session_scope() as db:
+                    experiments.create_experiment(
+                        db,
+                        project_id=project_context.project_id,
+                        job_id=uuid.UUID(job.job_id),
+                        experiment_type="benchmark_compare",
+                        metrics={"ranking": ranking},
+                        metadata={"routers": request.routers, "dataset": request.dataset},
+                        duration_seconds=duration,
+                        created_by=project_context.user_id,
+                    )
+            except Exception:
+                logger.exception("Failed to create experiment record for benchmark_compare job")
 
         return BenchmarkCompareResult(leaderboard=results, ranking=ranking).model_dump()
 
