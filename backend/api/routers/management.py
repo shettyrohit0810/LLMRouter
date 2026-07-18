@@ -2,8 +2,14 @@
 existing llmrouter functions. No routing, training, or evaluation logic is
 implemented in this module."""
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+import time
+import uuid
+from typing import Optional
 
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from backend.api.dependencies.project_context import ProjectContext, get_optional_project_context
 from backend.api.schemas.benchmark import (
     BenchmarkCompareRequest,
     BenchmarkCompareResult,
@@ -14,8 +20,9 @@ from backend.api.schemas.inference import InferRequest, InferResponse, RouteRequ
 from backend.api.schemas.jobs import JobListResponse, JobResponse
 from backend.api.schemas.routers import ModelListResponse, RouterListResponse
 from backend.api.schemas.training import TrainAcceptedResponse, TrainRequest
-from backend.api.services import router_registry
+from backend.api.services import experiments, router_registry
 from backend.api.services.jobs import get_job_manager
+from backend.db.session import get_db, session_scope
 
 router = APIRouter(tags=["management"])
 
@@ -45,9 +52,14 @@ async def route(request: RouteRequest):
 
 
 @router.post("/infer", response_model=InferResponse)
-async def infer(request: InferRequest):
+def infer(
+    request: InferRequest,
+    project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+    db: Session = Depends(get_db),
+):
     from llmrouter.cli.router_inference import infer_query, load_router
 
+    start = time.time()
     router_instance = load_router(request.router, request.config_path)
     result = infer_query(
         request.query,
@@ -56,20 +68,60 @@ async def infer(request: InferRequest):
         temperature=request.temperature,
         max_tokens=request.max_tokens,
     )
-    return InferResponse(**{k: v for k, v in result.items() if k in InferResponse.model_fields})
+    duration = time.time() - start
+
+    experiment_id = None
+    if request.create_experiment and project_context is not None:
+        experiment = experiments.create_experiment(
+            db,
+            project_id=project_context.project_id,
+            job_id=None,
+            experiment_type="infer",
+            router_name=request.router,
+            metrics={"success": result.get("success", False)},
+            metadata={"temperature": request.temperature, "max_tokens": request.max_tokens},
+            duration_seconds=duration,
+            created_by=project_context.user_id,
+        )
+        experiment_id = experiment.id
+
+    return InferResponse(
+        **{k: v for k, v in result.items() if k in InferResponse.model_fields},
+        experiment_id=experiment_id,
+    )
 
 
 @router.post("/train", response_model=TrainAcceptedResponse, status_code=202)
-async def train(request: TrainRequest, background_tasks: BackgroundTasks):
+async def train(
+    request: TrainRequest,
+    background_tasks: BackgroundTasks,
+    project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+):
     from llmrouter.cli.router_train import train_router
 
     def _run():
+        start = time.time()
         train_router(
             router_name=request.router,
             config_path=request.config_path,
             device=request.device,
             verbose=False,
         )
+        duration = time.time() - start
+
+        if request.create_experiment and project_context is not None:
+            with session_scope() as db:
+                experiments.create_experiment(
+                    db,
+                    project_id=project_context.project_id,
+                    job_id=uuid.UUID(job.job_id),
+                    experiment_type="train",
+                    router_name=request.router,
+                    metadata={"device": request.device, "config_path": request.config_path},
+                    duration_seconds=duration,
+                    created_by=project_context.user_id,
+                )
+
         return {"router": request.router, "config_path": request.config_path}
 
     manager = get_job_manager()
@@ -79,13 +131,40 @@ async def train(request: TrainRequest, background_tasks: BackgroundTasks):
 
 
 @router.post("/benchmark", response_model=BenchmarkResponse, status_code=202)
-async def benchmark(request: BenchmarkRequest, background_tasks: BackgroundTasks):
+async def benchmark(
+    request: BenchmarkRequest,
+    background_tasks: BackgroundTasks,
+    project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+):
     from backend.api.services.benchmark import run_benchmark
 
     def _run():
-        return run_benchmark(
+        start = time.time()
+        result = run_benchmark(
             request.router, request.config_path, request.dataset, request.sample_size
-        ).model_dump()
+        )
+        duration = time.time() - start
+
+        if request.create_experiment and project_context is not None:
+            with session_scope() as db:
+                experiments.create_experiment(
+                    db,
+                    project_id=project_context.project_id,
+                    job_id=uuid.UUID(job.job_id),
+                    experiment_type="benchmark",
+                    router_name=request.router,
+                    metrics={
+                        "accuracy": result.accuracy,
+                        "average_latency_seconds": result.average_latency_seconds,
+                        "average_token_usage": result.average_token_usage,
+                        "failures": result.failures,
+                    },
+                    metadata={"dataset": request.dataset, "sample_size": request.sample_size},
+                    duration_seconds=duration,
+                    created_by=project_context.user_id,
+                )
+
+        return result.model_dump()
 
     manager = get_job_manager()
     job = manager.submit("benchmark", _run)
@@ -94,14 +173,33 @@ async def benchmark(request: BenchmarkRequest, background_tasks: BackgroundTasks
 
 
 @router.post("/benchmark/compare", response_model=BenchmarkResponse, status_code=202)
-async def benchmark_compare(request: BenchmarkCompareRequest, background_tasks: BackgroundTasks):
+async def benchmark_compare(
+    request: BenchmarkCompareRequest,
+    background_tasks: BackgroundTasks,
+    project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+):
     from backend.api.services.benchmark import run_benchmark_compare
 
     def _run():
+        start = time.time()
         results = run_benchmark_compare(request.config_paths, request.dataset, request.sample_size)
-        return BenchmarkCompareResult(
-            leaderboard=results, ranking=[r.router for r in results]
-        ).model_dump()
+        ranking = [r.router for r in results]
+        duration = time.time() - start
+
+        if request.create_experiment and project_context is not None:
+            with session_scope() as db:
+                experiments.create_experiment(
+                    db,
+                    project_id=project_context.project_id,
+                    job_id=uuid.UUID(job.job_id),
+                    experiment_type="benchmark_compare",
+                    metrics={"ranking": ranking},
+                    metadata={"routers": request.routers, "dataset": request.dataset},
+                    duration_seconds=duration,
+                    created_by=project_context.user_id,
+                )
+
+        return BenchmarkCompareResult(leaderboard=results, ranking=ranking).model_dump()
 
     manager = get_job_manager()
     job = manager.submit("benchmark_compare", _run)
@@ -109,19 +207,24 @@ async def benchmark_compare(request: BenchmarkCompareRequest, background_tasks: 
     return BenchmarkResponse(job_id=job.job_id)
 
 
+def _job_to_response(db: Session, job) -> JobResponse:
+    experiment = experiments.get_experiment_for_job(db, uuid.UUID(job.job_id))
+    return JobResponse(**job.to_dict(), experiment_id=experiment.id if experiment else None)
+
+
 @router.get("/jobs/{job_id}", response_model=JobResponse)
-async def get_job(job_id: str):
+def get_job(job_id: str, db: Session = Depends(get_db)):
     manager = get_job_manager()
     job = manager.store.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
-    return JobResponse(**job.to_dict())
+    return _job_to_response(db, job)
 
 
 @router.get("/jobs", response_model=JobListResponse)
-async def list_jobs(limit: int = 50):
+def list_jobs(limit: int = 50, db: Session = Depends(get_db)):
     manager = get_job_manager()
-    return JobListResponse(jobs=[JobResponse(**j.to_dict()) for j in manager.store.list(limit)])
+    return JobListResponse(jobs=[_job_to_response(db, j) for j in manager.store.list(limit)])
 
 
 @router.get("/metrics")

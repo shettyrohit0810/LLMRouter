@@ -1,4 +1,5 @@
 from typing import Any, Dict, Optional
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -23,6 +24,16 @@ class InferRequest(BaseModel):
     query: str = Field(..., min_length=1)
     max_tokens: int = 512
     temperature: float = 0.01
+    # Default False, unlike train/benchmark/benchmark_compare: inference is
+    # comparatively high-volume/low-value to record individually (per
+    # docs/migration/phase3_to_phase4.md's Experiment Persistence section).
+    create_experiment: bool = Field(
+        False,
+        description=(
+            "Record an Experiment for this call. Only takes effect for "
+            "API-key-authenticated calls whose key has a project."
+        ),
+    )
 
 
 class InferResponse(BaseModel):
@@ -31,3 +42,4 @@ class InferResponse(BaseModel):
     response: Optional[str] = None
     model_name: Optional[str] = None
     error: Optional[str] = None
+    experiment_id: Optional[UUID] = None

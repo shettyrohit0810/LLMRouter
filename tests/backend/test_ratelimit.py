@@ -139,6 +139,37 @@ def test_resolve_identity_invalid_bearer_falls_back_to_anonymous():
 
 
 @pytest.mark.integration
+def test_resolve_identity_valid_api_key_does_not_raise():
+    """Regression test: resolve_identity's API-key branch used to read
+    key_row.revoked *after* its own session_scope() block had already
+    exited, raising sqlalchemy.orm.exc.DetachedInstanceError for every
+    single API-key-authenticated request (masked by the middleware's
+    fail-open behavior, so it silently degraded to "treat as anonymous"
+    instead of surfacing as a test failure until this test was added)."""
+    client = TestClient(create_app())
+    email = f"test-{uuid.uuid4().hex}@example.com"
+    client.post("/api/v1/auth/register", json={"email": email, "password": "hunter2hunter"})
+    tokens = client.post(
+        "/api/v1/auth/login", json={"email": email, "password": "hunter2hunter"}
+    ).json()
+    auth_header = {"Authorization": f"Bearer {tokens['access_token']}"}
+    key = client.post(
+        "/api/v1/api-keys", json={"name": "ratelimit-test-key"}, headers=auth_header
+    ).json()
+
+    class _FakeClient:
+        host = "127.0.0.1"
+
+    class _FakeRequest:
+        client = _FakeClient()
+        headers = {"x-api-key": key["api_key"]}
+
+    identity = resolve_identity(_FakeRequest(), BackendConfig.from_env())
+    assert identity.kind == "api_key"
+    assert identity.identity_id == key["id"]
+
+
+@pytest.mark.integration
 def test_middleware_enforces_identity_limit_for_authenticated_user():
     client = TestClient(create_app())
     email = f"test-{uuid.uuid4().hex}@example.com"

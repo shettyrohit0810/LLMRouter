@@ -62,14 +62,16 @@ def resolve_identity(request: Request, config: BackendConfig) -> RequestIdentity
 
     api_key_header = request.headers.get("x-api-key")
     if api_key_header:
+        # Every field of key_row used below must be read while the session
+        # is still open -- accessing an ORM attribute after session_scope()
+        # exits raises DetachedInstanceError (a real bug caught here: the
+        # revoked/id checks used to live outside this `with` block).
         with session_scope() as db:
             key_row = db.query(APIKey).filter(APIKey.key_hash == hash_token(api_key_header)).first()
-        if key_row is not None and not key_row.revoked:
+            key_id = str(key_row.id) if key_row is not None and not key_row.revoked else None
+        if key_id is not None:
             return RequestIdentity(
-                ip=ip,
-                kind="api_key",
-                identity_id=str(key_row.id),
-                plan=_plan_for_api_key(str(key_row.id)),
+                ip=ip, kind="api_key", identity_id=key_id, plan=_plan_for_api_key(key_id)
             )
 
     authorization = request.headers.get("authorization")

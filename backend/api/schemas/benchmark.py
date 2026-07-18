@@ -10,6 +10,14 @@ class BenchmarkRequest(BaseModel):
     sample_size: Optional[int] = Field(
         None, description="Cap on number of test queries evaluated; None = all"
     )
+    create_experiment: bool = Field(
+        True,
+        description=(
+            "Record an Experiment for this run. Only takes effect for "
+            "API-key-authenticated calls whose key has a project -- ignored "
+            "(no experiment created) for anonymous or JWT-only calls."
+        ),
+    )
 
 
 class BenchmarkCompareRequest(BaseModel):
@@ -19,6 +27,7 @@ class BenchmarkCompareRequest(BaseModel):
     )
     dataset: str = "default"
     sample_size: Optional[int] = None
+    create_experiment: bool = True
 
 
 class BenchmarkResult(BaseModel):
