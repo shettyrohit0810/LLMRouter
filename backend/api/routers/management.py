@@ -22,7 +22,7 @@ from backend.api.schemas.inference import InferRequest, InferResponse, RouteRequ
 from backend.api.schemas.jobs import JobListResponse, JobResponse
 from backend.api.schemas.routers import ModelListResponse, RouterListResponse
 from backend.api.schemas.training import TrainAcceptedResponse, TrainRequest
-from backend.api.services import experiments, registry, router_registry
+from backend.api.services import experiments, registry, router_registry, usage
 from backend.api.services.jobs import get_job_manager
 from backend.db.models.jobs import TrainingJobDetail
 from backend.db.session import get_db, session_scope
@@ -30,6 +30,43 @@ from backend.db.session import get_db, session_scope
 logger = logging.getLogger("backend.management")
 
 router = APIRouter(tags=["management"])
+
+
+def _record_usage_safe(
+    db: Session,
+    project_context: Optional[ProjectContext],
+    *,
+    endpoint: str,
+    router_name: Optional[str] = None,
+    model_name: Optional[str] = None,
+    latency_ms: float,
+    tokens_input: Optional[int] = None,
+    tokens_output: Optional[int] = None,
+    status_code: int = 200,
+) -> None:
+    """Usage tracking is auxiliary bookkeeping, same as experiment/registry
+    creation -- a failure here must never affect the actual request/job
+    outcome. Only records when a project context resolved (API-key call
+    whose key has a project); see backend/api/services/usage.py."""
+    if project_context is None:
+        return
+    try:
+        usage.record_usage(
+            db,
+            organization_id=project_context.organization_id,
+            project_id=project_context.project_id,
+            api_key_id=project_context.api_key_id,
+            user_id=project_context.user_id,
+            endpoint=endpoint,
+            router_name=router_name,
+            model_name=model_name,
+            latency_ms=latency_ms,
+            tokens_input=tokens_input,
+            tokens_output=tokens_output,
+            status_code=status_code,
+        )
+    except Exception:
+        logger.exception("Failed to record usage for %s", endpoint)
 
 
 def _read_save_model_path(config_path: str) -> Optional[str]:
@@ -64,11 +101,27 @@ async def get_models(
 
 
 @router.post("/route", response_model=RouteResponse)
-async def route(request: RouteRequest):
+def route(
+    request: RouteRequest,
+    project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+    db: Session = Depends(get_db),
+):
     from llmrouter.cli.router_inference import load_router, route_query
 
+    start = time.time()
     router_instance = load_router(request.router, request.config_path)
     result = route_query(request.query, router_instance, request.router)
+    duration = time.time() - start
+
+    _record_usage_safe(
+        db,
+        project_context,
+        endpoint="/api/v1/route",
+        router_name=request.router,
+        model_name=result.get("model_name"),
+        latency_ms=duration * 1000,
+    )
+
     return RouteResponse(**{k: v for k, v in result.items() if k in RouteResponse.model_fields})
 
 
@@ -110,6 +163,24 @@ def infer(
             experiment_id = experiment.id
         except Exception:
             logger.exception("Failed to create experiment record for infer call")
+
+    _record_usage_safe(
+        db,
+        project_context,
+        endpoint="/api/v1/infer",
+        router_name=request.router,
+        model_name=result.get("model_name"),
+        latency_ms=duration * 1000,
+        # No token metering wired into infer_query()'s underlying LLM call
+        # path yet -- honest None rather than a fabricated estimate.
+        tokens_input=None,
+        tokens_output=None,
+        # infer_query() itself never raises on a failed LLM call -- a
+        # failure surfaces as result["success"]=False with HTTP 200 (an
+        # expected, handled outcome per Phase 3's design), so the HTTP
+        # status really is always 200 here.
+        status_code=200,
+    )
 
     return InferResponse(
         **{k: v for k, v in result.items() if k in InferResponse.model_fields},
@@ -184,6 +255,15 @@ async def train(
             except Exception:
                 logger.exception("Failed to create experiment record for train job")
 
+        with session_scope() as db:
+            _record_usage_safe(
+                db,
+                project_context,
+                endpoint="/api/v1/train",
+                router_name=request.router,
+                latency_ms=duration * 1000,
+            )
+
         return {"router": request.router, "config_path": request.config_path}
 
     manager = get_job_manager()
@@ -229,6 +309,19 @@ async def benchmark(
             except Exception:
                 logger.exception("Failed to create experiment record for benchmark job")
 
+        with session_scope() as db:
+            _record_usage_safe(
+                db,
+                project_context,
+                endpoint="/api/v1/benchmark",
+                router_name=request.router,
+                latency_ms=duration * 1000,
+                # average_token_usage is a plain float (never None) on
+                # BenchmarkResult -- 0 here is a real value (no queries
+                # scored), not "unknown", so round it directly.
+                tokens_output=round(result.average_token_usage),
+            )
+
         return result.model_dump()
 
     manager = get_job_manager()
@@ -266,6 +359,14 @@ async def benchmark_compare(
                     )
             except Exception:
                 logger.exception("Failed to create experiment record for benchmark_compare job")
+
+        with session_scope() as db:
+            _record_usage_safe(
+                db,
+                project_context,
+                endpoint="/api/v1/benchmark/compare",
+                latency_ms=duration * 1000,
+            )
 
         return BenchmarkCompareResult(leaderboard=results, ranking=ranking).model_dump()
 

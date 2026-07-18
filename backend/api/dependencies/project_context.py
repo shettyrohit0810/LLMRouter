@@ -23,6 +23,7 @@ from fastapi import Depends, Header
 from sqlalchemy.orm import Session
 
 from backend.api.auth.security import hash_token
+from backend.db.models.organization import Project
 from backend.db.models.user import APIKey
 from backend.db.session import get_db
 
@@ -30,6 +31,8 @@ from backend.db.session import get_db
 @dataclass
 class ProjectContext:
     project_id: UUID
+    organization_id: UUID
+    api_key_id: UUID
     user_id: Optional[UUID]
 
 
@@ -41,4 +44,12 @@ def get_optional_project_context(
     key_row = db.query(APIKey).filter(APIKey.key_hash == hash_token(x_api_key)).first()
     if key_row is None or key_row.revoked or key_row.project_id is None:
         return None
-    return ProjectContext(project_id=key_row.project_id, user_id=key_row.created_by)
+    project = db.get(Project, key_row.project_id)
+    if project is None:
+        return None
+    return ProjectContext(
+        project_id=key_row.project_id,
+        organization_id=project.organization_id,
+        api_key_id=key_row.id,
+        user_id=key_row.created_by,
+    )
