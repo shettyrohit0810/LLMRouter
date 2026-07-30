@@ -3,7 +3,7 @@ backend/api/auth/service.py; no business logic lives in this module."""
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from backend.api.auth import service
@@ -29,9 +29,15 @@ from backend.api.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
+from backend.api.services import audit
 from backend.config import BackendConfig
 from backend.db.models.user import User
 from backend.db.session import get_db
+
+
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -59,6 +65,7 @@ def _get_oauth_provider(provider_name: str, config: BackendConfig) -> OAuthProvi
 @router.post("/register", response_model=UserResponse, status_code=201)
 def register(
     request: RegisterRequest,
+    req: Request,
     db: Session = Depends(get_db),
     config: BackendConfig = Depends(get_backend_config),
 ):
@@ -69,22 +76,57 @@ def register(
     except EmailAlreadyRegisteredError:
         raise HTTPException(status_code=409, detail="Email already registered")
     service.request_email_verification(db, config, get_email_sender(), user=user)
+    audit.record_event(
+        db,
+        action="auth.register",
+        user_id=user.id,
+        resource_type="user",
+        resource_id=str(user.id),
+        ip_address=_client_ip(req),
+    )
     return user
 
 
 @router.post("/login", response_model=TokenResponse)
 def login(
     request: LoginRequest,
+    req: Request,
     db: Session = Depends(get_db),
     config: BackendConfig = Depends(get_backend_config),
 ):
     try:
         user = service.authenticate(db, email=request.email, password=request.password)
     except InvalidCredentialsError:
+        audit.record_event(
+            db,
+            action="auth.login_failed",
+            metadata={"email": request.email, "reason": "invalid_credentials"},
+            ip_address=_client_ip(req),
+        )
+        # Commit before raising: get_db()'s teardown rolls back the whole
+        # session on any propagating exception (including this intentional
+        # HTTPException), which would otherwise erase the audit row above
+        # along with it -- see record_event()'s docstring.
+        db.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
     except AccountInactiveError:
+        audit.record_event(
+            db,
+            action="auth.login_failed",
+            metadata={"email": request.email, "reason": "account_inactive"},
+            ip_address=_client_ip(req),
+        )
+        db.commit()
         raise HTTPException(status_code=403, detail="Account is inactive")
     tokens = service.issue_tokens(db, config, user)
+    audit.record_event(
+        db,
+        action="auth.login",
+        user_id=user.id,
+        resource_type="user",
+        resource_id=str(user.id),
+        ip_address=_client_ip(req),
+    )
     return TokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
@@ -102,8 +144,17 @@ def refresh(
 
 
 @router.post("/logout", status_code=204)
-def logout(request: LogoutRequest, db: Session = Depends(get_db)):
-    service.logout(db, raw_refresh_token=request.refresh_token)
+def logout(request: LogoutRequest, req: Request, db: Session = Depends(get_db)):
+    user_id = service.logout(db, raw_refresh_token=request.refresh_token)
+    if user_id is not None:
+        audit.record_event(
+            db,
+            action="auth.logout",
+            user_id=user_id,
+            resource_type="user",
+            resource_id=str(user_id),
+            ip_address=_client_ip(req),
+        )
 
 
 @router.get("/me", response_model=UserResponse)
@@ -179,6 +230,7 @@ def oauth_login(provider: str, config: BackendConfig = Depends(get_backend_confi
 def oauth_callback(
     provider: str,
     code: str,
+    req: Request,
     db: Session = Depends(get_db),
     config: BackendConfig = Depends(get_backend_config),
 ):
@@ -224,4 +276,13 @@ def oauth_callback(
         )
 
     tokens = service.issue_tokens(db, config, user)
+    audit.record_event(
+        db,
+        action="auth.login",
+        user_id=user.id,
+        resource_type="user",
+        resource_id=str(user.id),
+        metadata={"provider": provider},
+        ip_address=_client_ip(req),
+    )
     return TokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)

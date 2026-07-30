@@ -124,11 +124,17 @@ def refresh_tokens(db: Session, config: BackendConfig, *, raw_refresh_token: str
     return issue_tokens(db, config, user)
 
 
-def logout(db: Session, *, raw_refresh_token: str) -> None:
+def logout(db: Session, *, raw_refresh_token: str) -> Optional[UUID]:
+    """Returns the logged-out user's id (for the caller's audit log), or
+    None if the token didn't match anything -- an invalid/already-revoked
+    refresh token isn't an error (logout is idempotent by design), it just
+    has nothing to audit."""
     repo = RefreshTokenRepository(db)
     token_row = repo.get_by_hash(hash_token(raw_refresh_token))
     if token_row is not None and not token_row.revoked:
         repo.update(token_row, revoked=True)
+        return token_row.user_id
+    return None
 
 
 def get_user_from_access_token(db: Session, config: BackendConfig, *, token: str) -> User:

@@ -22,7 +22,7 @@ from backend.api.schemas.inference import InferRequest, InferResponse, RouteRequ
 from backend.api.schemas.jobs import JobListResponse, JobResponse
 from backend.api.schemas.routers import ModelListResponse, RouterListResponse
 from backend.api.schemas.training import TrainAcceptedResponse, TrainRequest
-from backend.api.services import experiments, registry, router_registry, usage
+from backend.api.services import audit, experiments, registry, router_registry, usage
 from backend.api.services.jobs import get_job_manager
 from backend.db.models.jobs import TrainingJobDetail
 from backend.db.session import get_db, session_scope
@@ -66,6 +66,7 @@ def _record_usage_safe(
             status_code=status_code,
         )
     except Exception:
+        db.rollback()
         logger.exception("Failed to record usage for %s", endpoint)
 
 
@@ -162,6 +163,12 @@ def infer(
             )
             experiment_id = experiment.id
         except Exception:
+            # Roll back the failed flush -- `db` is the same request-scoped
+            # session `_record_usage_safe()` below (and get_db()'s own
+            # commit-on-teardown) still need to use; an unrolled-back
+            # PendingRollbackError here would otherwise surface as a 500 at
+            # response-commit time despite the request itself succeeding.
+            db.rollback()
             logger.exception("Failed to create experiment record for infer call")
 
     _record_usage_safe(
@@ -193,6 +200,7 @@ async def train(
     request: TrainRequest,
     background_tasks: BackgroundTasks,
     project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+    db: Session = Depends(get_db),
 ):
     from llmrouter.cli.router_train import train_router
 
@@ -269,6 +277,18 @@ async def train(
     manager = get_job_manager()
     job = manager.submit("train", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
+    if project_context is not None:
+        audit.record_event(
+            db,
+            action="job.train_submitted",
+            user_id=project_context.user_id,
+            organization_id=project_context.organization_id,
+            project_id=project_context.project_id,
+            api_key_id=project_context.api_key_id,
+            resource_type="job",
+            resource_id=job.job_id,
+            metadata={"router": request.router, "config_path": request.config_path},
+        )
     return TrainAcceptedResponse(job_id=job.job_id)
 
 
@@ -277,6 +297,7 @@ async def benchmark(
     request: BenchmarkRequest,
     background_tasks: BackgroundTasks,
     project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+    db: Session = Depends(get_db),
 ):
     from backend.api.services.benchmark import run_benchmark
 
@@ -327,6 +348,18 @@ async def benchmark(
     manager = get_job_manager()
     job = manager.submit("benchmark", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
+    if project_context is not None:
+        audit.record_event(
+            db,
+            action="job.benchmark_submitted",
+            user_id=project_context.user_id,
+            organization_id=project_context.organization_id,
+            project_id=project_context.project_id,
+            api_key_id=project_context.api_key_id,
+            resource_type="job",
+            resource_id=job.job_id,
+            metadata={"router": request.router, "dataset": request.dataset},
+        )
     return BenchmarkResponse(job_id=job.job_id)
 
 
@@ -335,6 +368,7 @@ async def benchmark_compare(
     request: BenchmarkCompareRequest,
     background_tasks: BackgroundTasks,
     project_context: Optional[ProjectContext] = Depends(get_optional_project_context),
+    db: Session = Depends(get_db),
 ):
     from backend.api.services.benchmark import run_benchmark_compare
 
@@ -373,6 +407,18 @@ async def benchmark_compare(
     manager = get_job_manager()
     job = manager.submit("benchmark_compare", _run)
     background_tasks.add_task(manager.run, job.job_id, _run)
+    if project_context is not None:
+        audit.record_event(
+            db,
+            action="job.benchmark_compare_submitted",
+            user_id=project_context.user_id,
+            organization_id=project_context.organization_id,
+            project_id=project_context.project_id,
+            api_key_id=project_context.api_key_id,
+            resource_type="job",
+            resource_id=job.job_id,
+            metadata={"routers": request.routers, "dataset": request.dataset},
+        )
     return BenchmarkResponse(job_id=job.job_id)
 
 

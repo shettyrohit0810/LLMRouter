@@ -3,7 +3,7 @@ key with a key is deliberately not supported."""
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from backend.api.auth import service
@@ -15,6 +15,7 @@ from backend.api.schemas.auth import (
     APIKeyListResponse,
     APIKeyResponse,
 )
+from backend.api.services import audit
 from backend.db.models.user import User
 from backend.db.session import get_db
 
@@ -24,10 +25,20 @@ router = APIRouter(prefix="/api-keys", tags=["api-keys"])
 @router.post("", response_model=APIKeyCreatedResponse, status_code=201)
 def create_api_key(
     request: APIKeyCreateRequest,
+    req: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     raw_key, row = service.create_api_key(db, user=user, name=request.name)
+    audit.record_event(
+        db,
+        action="api_key.created",
+        user_id=user.id,
+        resource_type="api_key",
+        resource_id=str(row.id),
+        metadata={"name": row.name},
+        ip_address=req.client.host if req.client else None,
+    )
     return APIKeyCreatedResponse(
         id=row.id,
         name=row.name,
@@ -46,9 +57,20 @@ def list_api_keys(user: User = Depends(get_current_user), db: Session = Depends(
 
 @router.delete("/{key_id}", status_code=204)
 def revoke_api_key(
-    key_id: UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    key_id: UUID,
+    req: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     try:
         service.revoke_api_key(db, user=user, key_id=key_id)
     except APIKeyNotFoundError:
         raise HTTPException(status_code=404, detail="API key not found")
+    audit.record_event(
+        db,
+        action="api_key.revoked",
+        user_id=user.id,
+        resource_type="api_key",
+        resource_id=str(key_id),
+        ip_address=req.client.host if req.client else None,
+    )
