@@ -2,8 +2,9 @@
   <img src="assets/logo_claw.png" alt="LLMRouter Logo" width="200">
 </div>
 
-<h1 align="center">🚀 LLMRouter: An Open-Source Library for LLM Routing</h1>
+<h1 align="center">🚀 LLMRouter Platform: Multi-Tenant SaaS Backend for LLM Routing</h1>
 
+<p align="center"><i>A production-oriented SaaS platform built on top of the open-source <a href="https://github.com/ulab-uiuc/LLMRouter">ulab-uiuc/LLMRouter</a> routing library.</i></p>
 
 <div align="center">
   <p>
@@ -17,17 +18,30 @@
   </p>
 </div>
 
+## 🏗️ Platform Overview
 
+This fork wraps the upstream [ulab-uiuc/LLMRouter](https://github.com/ulab-uiuc/LLMRouter) routing library — **unmodified** — in a multi-tenant SaaS backend built with **FastAPI**, **PostgreSQL**, and **Redis**.
 
+**What this fork adds:**
 
-## ✨ Introduction
+- **Multi-tenancy** — organizations, projects, and a 17-table domain model (SQLAlchemy 2.0 + Alembic, 4 migrations) covering quotas, experiment tracking, and a versioned model registry
+- **Auth** — OAuth2 (Google + GitHub) and JWT with refresh-token rotation for users, plus hashed API keys for machine clients, scoped to the core routing, inference, training, and benchmarking endpoints
+- **Rate limiting** — two atomic Redis Lua-script limiters on every request: an IP-keyed sliding window as an anti-abuse floor, and an identity-keyed token bucket enforcing plan-tier limits with burst capacity
+- **Async jobs** — FastAPI `BackgroundTasks`-based job tracking with durable result persistence, verified restart-safe for *finished* results via a live Docker restart test (this is in-process task tracking, not a distributed queue — no claiming/leasing or in-flight recovery yet)
+- **48 new API endpoints** across auth, organizations, quotas, experiments, and the model registry — none of which existed upstream
+
+**Zero regressions to the upstream library.** The routing core (16+ routers, CLI, data generation pipeline) is untouched — every change here is additive. Proof: the original library's **51-test suite still passes unmodified**, alongside **139 new tests** covering the platform layer — **190 tests total**, running in ~152s.
+
+Full credit to the [ulab-uiuc](https://github.com/ulab-uiuc) team for the routing research and implementation below — see [Acknowledgments](#-acknowledgments) and [Citation](#-citation).
+
+## 📚 About the Routing Library
 
 <div align="center">
   <img src="assets/llmrouter_.png" alt="LLMRouter Overview" style="width: 100%; max-width: 1000px;">
 </div>
 
 
-**LLMRouter** is an intelligent routing system designed to optimize LLM inference by dynamically selecting the most suitable model for each query. To achieve intelligent routing, it defines:
+The upstream **LLMRouter** library is an intelligent routing system designed to optimize LLM inference by dynamically selecting the most suitable model for each query. To achieve intelligent routing, it defines:
 
 1. 🚀 *Smart Routing*: Automatically routes queries to the optimal LLM based on task complexity, cost, and performance requirements.
 2. 📊 *Multiple Router Models*: Support for **over 16 routing models**, organized into five major categories—**single-round routers, multi-round routers, multimodal routers, agentic routers, and personalized routers**—covering a wide range of strategies such as KNN, SVM, MLP, Matrix Factorization, Elo Rating, graph-based routing, BERT-based routing, hybrid probabilistic methods, transformed-score routers, and more.
