@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
+from backend.observability.metrics import job_submissions_total
+
 from backend.db.models.jobs import JobRecord
 from backend.db.session import session_scope
 
@@ -197,6 +199,7 @@ class JobManager:
     def submit(self, job_type: str, fn: Callable[[], Dict[str, Any]]) -> Job:
         """Create a job and return it immediately (still QUEUED). Call
         `run(job.job_id, fn)` from a BackgroundTasks callback to execute it."""
+        job_submissions_total.labels(job_type=job_type).inc()
         return self.store.create(job_type)
 
     def run(self, job_id: str, fn: Callable[[], Dict[str, Any]]) -> None:

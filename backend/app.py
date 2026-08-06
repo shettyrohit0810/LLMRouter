@@ -31,6 +31,8 @@ from backend.api.routers.registry import router as registry_router
 from backend.api.routers.usage import router as usage_router
 from backend.cache.client import init_redis
 from backend.db.session import init_engine
+from backend.observability.metrics import router as metrics_router
+from backend.observability.tracing import configure_tracing
 
 
 @asynccontextmanager
@@ -53,6 +55,10 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
         lifespan=_lifespan,
     )
     register_exception_handlers(app)
+    # After init_engine()/init_redis() (needs a live Engine to instrument)
+    # and before any middleware/routes are added, so every request and
+    # query is traced from the start.
+    configure_tracing(app, config)
 
     # Middleware order: Starlette applies middleware in reverse of the order
     # added (last added = outermost). RequestLoggingMiddleware is added first
@@ -78,6 +84,9 @@ def create_app(config: BackendConfig | None = None) -> FastAPI:
     # order they were added, so /health here wins over openclaw_router's own
     # /health once mounted below at the same exact path.
     app.include_router(health_router)
+    # Unversioned, unauthenticated, root-level -- standard Prometheus scrape
+    # convention, matching /health's own placement.
+    app.include_router(metrics_router)
 
     # Versioned management API.
     api_v1 = APIRouter(prefix="/api/v1")

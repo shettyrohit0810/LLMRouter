@@ -44,6 +44,14 @@ class BackendConfig:
     # for Milestone 5 (see docs/backend/caching.md).
     redis_url: str = "redis://localhost:6380/0"
 
+    # OpenTelemetry. otel_exporter_otlp_endpoint=None (the default) means
+    # traces print to stdout via ConsoleSpanExporter -- no external collector
+    # required to see this milestone work. Setting it to a real collector's
+    # URL (e.g. a local Jaeger/Tempo/Grafana Alloy instance) switches to
+    # OTLP/HTTP export instead; see docs/backend/observability.md.
+    otel_service_name: str = "llmrouter-backend"
+    otel_exporter_otlp_endpoint: str | None = None
+
     @classmethod
     def from_env(cls) -> "BackendConfig":
         return cls(
@@ -70,4 +78,6 @@ class BackendConfig:
             github_oauth_client_secret=os.environ.get("GITHUB_OAUTH_CLIENT_SECRET"),
             github_oauth_redirect_uri=os.environ.get("GITHUB_OAUTH_REDIRECT_URI"),
             redis_url=os.environ.get("REDIS_URL", "redis://localhost:6380/0"),
+            otel_service_name=os.environ.get("OTEL_SERVICE_NAME", "llmrouter-backend"),
+            otel_exporter_otlp_endpoint=os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"),
         )
